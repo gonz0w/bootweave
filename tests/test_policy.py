@@ -70,9 +70,16 @@ class PolicyTests(unittest.TestCase):
         cls.execute(cls.flags + ["-DPB_NATIVE", str(ROOT / "tests/policy_driver.c")] + cls.objects +
                     [str(cls.directory / "policy_data.o"), str(cls.directory / "policy_platform.o"), "-o", str(cls.native)], compile_job=True)
         cls.sanitized = cls.directory / "sanitized"
-        cls.execute(cls.flags + sanitizer.sanitizer_flags() +
-                    [str(ROOT / "src" / (x + ".c")) for x in ["policy_binding", "plan", "auth_material", "policy_data"]] +
-                    [str(ROOT / "tests/policy_driver.c"), "-o", str(cls.sanitized)], compile_job=True)
+        sanitized_flags = cls.flags + sanitizer.sanitizer_flags()
+        sanitized_sources = [ROOT / "src" / (name + ".c")
+                             for name in ("policy_binding", "plan", "auth_material", "policy_data")]
+        sanitized_sources.append(ROOT / "tests/policy_driver.c")
+        sanitized_objects = []
+        for source in sanitized_sources:
+            target = cls.directory / ("sanitized-" + source.stem + ".o")
+            cls.execute(sanitized_flags + ["-c", str(source), "-o", str(target)], compile_job=True)
+            sanitized_objects.append(str(target))
+        cls.execute(sanitized_flags + sanitized_objects + ["-o", str(cls.sanitized)], compile_job=True)
 
     @classmethod
     def execute(cls, command, data=None, compile_job=False, expected_failure=False):
