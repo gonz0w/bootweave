@@ -46,7 +46,7 @@ class StockSiteTests(unittest.TestCase):
                              {name: (inputs[1][name], inputs[2][name]) for name in inputs[0]})
             script = archive.extractfile("install.site").read().decode()
             self.assertTrue(script.endswith("exit 77\n"))
-            self.assertIn("/usr/sbin/pkg_add -I '/var/db/bootweave/packages/archive-indexer-1.0.tgz' '/var/db/bootweave/packages/libsample-1.0.tgz'", script)
+            self.assertIn("/usr/sbin/pkg_add -I '/var/db/bootweave/packages/archive-indexer-1.0.tgz' '/var/db/bootweave/packages/libsample-1.0.tgz' 3<&-", script)
             self.assertIn("Package-only installation.", script)
             self.assertNotIn("@PACKAGES@", script)
             self.assertNotIn("@SETUP_", script)
@@ -158,7 +158,7 @@ bw_setup() { setup_seen=1; printf 'setup\\n'; if [ "$fault" = setup ]; then retu
 bw_log() { printf 'log:%s:%s\\n' "$1" "$2"; }
 bw_bootstrap
 '''
-        body = body.replace("/usr/bin/stat -f '%d:%i' /", "stat")
+        body = body.replace("/usr/bin/stat -f '%d:%i'", "stat")
         prefix = "prepare\nlog:packages:started\npackages\n"
         expected = {
             "prepare": (1, "prepare\nlog:prepare:failed\n"),

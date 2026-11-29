@@ -50,9 +50,12 @@ normal signatures and a fixed cleared child environment. The installed package
 database must resolve the exact selected package and list the literal installed
 setup path as one of its members. The optional setup entry must also be a regular
 non-symlink single-link root:wheel file, mode0500 or0555, with the admitted
-executable digest before its one attempted invocation. After successful child
-exit, the bootstrap rechecks package membership, file metadata and bytes,
-and requires the original executable and target-root device/inode pairs to match.
+executable digest before its one attempted invocation. The bootstrap keeps a
+directory descriptor for the actual target root through package installation and
+setup. Neither child inherits it. The bootstrap compares the held descriptor and
+named root with the original identity before writes, before setup, and after
+setup exits. It also rechecks the executable's package membership, metadata,
+bytes and original device/inode pair after successful child exit.
 It receives only
 the selected arguments in a fixed environment. No shell interpreter, environment
 hook, eval, guessed role transition or suite-specific dispatch is supplied by

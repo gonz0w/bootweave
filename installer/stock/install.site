@@ -18,10 +18,10 @@ bw_prepare() {
 bw_packages() {
     /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin \
         PKG_PATH=/var/db/bootweave/packages LANG=C LC_ALL=C \
-        /usr/sbin/pkg_add -I @PACKAGES@ >/dev/null 2>&1
+        /usr/sbin/pkg_add -I @PACKAGES@ 3<&- >/dev/null 2>&1
 }
 bw_info() (
-    cd /var/empty && /usr/bin/env -i PATH="$PATH" LC_ALL=C /usr/sbin/pkg_info "$@" 2>/dev/null
+    cd /var/empty && /usr/bin/env -i PATH="$PATH" LC_ALL=C /usr/sbin/pkg_info "$@" 3<&- 2>/dev/null
 )
 bw_setup_identity() {
     installed=$(bw_info -e "$setup_package") || return 1
@@ -44,19 +44,25 @@ bw_setup() {
     [ -n "$setup_path" ] || return 0 # Package-only installation.
     before=$(bw_setup_identity) || return 1
     /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin LANG=C LC_ALL=C TZ=UTC \
-        "$setup_path" @SETUP_ARGUMENTS@ >/dev/null 2>&1 || return 1
+        "$setup_path" @SETUP_ARGUMENTS@ 3<&- >/dev/null 2>&1 || return 1
     after=$(bw_setup_identity) && [ "$before" = "$after" ]
 }
-bw_bootstrap() {
+bw_target() {
+    [ "$(/usr/bin/stat -f '%d:%i' <&3)" = "$target" ] &&
+        [ "$(/usr/bin/stat -f '%d:%i' /)" = "$target" ]
+}
+bw_bootstrap() (
+    exec 3</
+    target=$(/usr/bin/stat -f '%d:%i' <&3) && bw_target || return 1
     bw_prepare || { bw_log prepare failed; return 1; }
-    target=$(/usr/bin/stat -f '%d:%i' /) || return 1
     bw_log packages started || return 1
     bw_packages || { bw_log packages failed; return 1; }
+    bw_target || return 1
     bw_log setup started || return 1
     bw_setup || { bw_log setup failed; return 1; }
-    [ "$(/usr/bin/stat -f '%d:%i' /)" = "$target" ] || return 1
+    bw_target || return 1
     bw_log setup completed
-}
+)
 
 # Target custody and first boot remain unqualified.
 exit 77
