@@ -72,6 +72,23 @@ requirements and its boot/use/restart/protection acceptance. Bootweave reports
 installation/setup observations separately. Fixed event codes suppress raw package
 and setup diagnostics, with no shared secrets or implicit issuer/default policy.
 
+### Pre-write stock supervisor
+
+The scoped supervisor source targets BIOS OpenBSD 8.0 amd64 installer media
+with exactly one writable disk, `wd0`. It holds the raw target before starting
+the original stock `/install` child. During the post-install hook it can offer the
+matching mounted FFS root once on the original private setup channel. The
+supervisor clears the stock async option on that held mount and rechecks the
+mount before passing a descriptor. It keeps the session open through setup and
+checks the held root when setup acknowledges completion. It also observes the
+original install child's exit before reporting success. Normal installed kernels
+refuse target acquisition.
+
+This source needs an authenticated media entry and consumer handshake before
+use. Only the reviewed setup may retain the grant channel. The receiver must
+establish live supervisor identity and compiler custody under its own contract.
+Copying a descriptor or replaying the request byte cannot create that trust.
+
 ## Refusal, failure and acceptance
 
 The public install.site entry **unconditionally exits77** with no environment

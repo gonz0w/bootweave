@@ -9,6 +9,11 @@ SANITIZER_TESTS = test_authenticated test_content test_entry_ownership test_inst
 
 build: openbsd bin/bootweave
 
+.PHONY: stock-supervisor
+stock-supervisor: openbsd
+	mkdir -p bin
+	$(CC) $(CFLAGS) -static -s src/stock_supervisor.c src/stock_target.c -o bin/stock-supervisor
+
 openbsd:
 	$(DEV_TOOL) openbsd
 
