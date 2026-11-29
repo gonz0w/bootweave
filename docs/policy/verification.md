@@ -18,8 +18,9 @@ the host for source-only checks. No VM or native authority follows from adoption
 
 ## Sanitizer verification for #96
 
-On 2026-11-29 the owner approved two same-tree results for the eight
-instrumented model fixtures in #96. OpenBSD 8.0 verifies native behavior with
+The owner approved two same-tree results for the instrumented model fixtures
+in #96 on 2026-11-29 and extended the scope to nine by adding
+`InstallerTests`. OpenBSD 8.0 verifies native behavior with
 UBSan trap mode. An admitted Darwin guest supplies ASan coverage with the
 existing UBSan instrumentation. Both results are required. The Darwin result
 is supplemental evidence for those fixtures. The existing OpenBSD execution

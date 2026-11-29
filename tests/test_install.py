@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+import sanitizer_fixture
 import test_policy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +41,7 @@ class InstallerTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        sanitizer_fixture.require_lane()
         cls.origin = time.monotonic()
         cls.directory = Path(tempfile.mkdtemp(prefix="installer-source-retained-", dir=ROOT/".tools"))
         cls.ledger = cls.directory/"observations.jsonl"
@@ -48,13 +50,20 @@ class InstallerTests(unittest.TestCase):
                    "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1"}
         cls.calls = cls.builds = 0
         cls.cache, cls.quarantine = {}, []
-        cls.flags = ["/Library/Developer/CommandLineTools/usr/bin/clang", "-isysroot", "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g", "-I", str(ROOT/"src")]
+        compiler = ["/usr/bin/cc"] if sanitizer_fixture.OPENBSD else [
+            "/Library/Developer/CommandLineTools/usr/bin/clang", "-isysroot",
+            "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+        ]
+        cls.flags = compiler + [
+            "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
+            *sanitizer_fixture.sanitizer_flags(), "-I", str(ROOT / "src"),
+        ]
         src = [str(ROOT/"src"/n) for n in ("install_profile.c", "install_plan.c", "install_executor.c", "install_entry.c")]
         cls.driver, cls.normal = cls.directory/"modeled", cls.directory/"normal"
         for binary, extra in [(cls.driver, []), (cls.normal, ["-DBWI_NORMAL", str(ROOT/"src/install_platform.c")])]:
             cls.execute(cls.flags+extra+src+[str(ROOT/"tests/install_driver.c"), "-o", str(binary)], compile_job=True)
-        paths = [*ROOT.joinpath("src").glob("*.[ch]"),ROOT/"tests/install_driver.c",Path(__file__),ROOT/"tests/test_policy.py"]
+        paths = [*ROOT.joinpath("src").glob("*.[ch]"),ROOT/"tests/install_driver.c",Path(__file__),ROOT/"tests/test_policy.py",
+                 ROOT/"tests/sanitizer_fixture.py"]
         manifest = {str(p.relative_to(ROOT)): {"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in paths}
         (cls.directory/"source-manifest.json").write_text(json.dumps(manifest,sort_keys=True)+"\n")
 

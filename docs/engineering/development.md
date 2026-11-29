@@ -45,8 +45,8 @@ and portable `make check lint secrets` retain their checkout-local tool paths.
 on OpenBSD. `make verify` runs the existing aggregate suite with the native adapter
 and requires the genuine authentication inputs.
 
-For #96, the eight instrumented model suites have two required results on the
-same Git tree. An admitted OpenBSD 8.0 target uses base Clang with UBSan trap
+For #96, all nine instrumented suites, including `InstallerTests`, have two
+required results on the same Git tree. An admitted OpenBSD 8.0 target uses base Clang with UBSan trap
 mode, selected by `make test-sanitizer-ubsan`. An admitted Darwin guest runs
 the same assertions with ASan and UBSan through `make test-sanitizer-asan`.
 The Darwin result supplies sanitizer evidence. The OpenBSD result supplies

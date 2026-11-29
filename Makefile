@@ -5,7 +5,7 @@ DEV_TOOL = sh tools/run-development-tool.sh
 PORTABLE_PYTHON ?= python3.14
 CFLAGS = -O2 -std=c99 -Wall -Wextra -Werror -pedantic
 PLAN_SOURCES = src/main.c src/plan.c src/plan_io.c src/native.c
-SANITIZER_TESTS = test_authenticated test_content test_entry_ownership test_native_entry test_policy test_reserved_capture test_start_lifetime test_trusted_start
+SANITIZER_TESTS = test_authenticated test_content test_entry_ownership test_install test_native_entry test_policy test_reserved_capture test_start_lifetime test_trusted_start
 
 build: openbsd bin/bootweave
 
