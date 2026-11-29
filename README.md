@@ -4,13 +4,11 @@ A configurable, text-based OpenBSD installer framework for independent projects.
 BSD-3-Clause licensed; community contributions welcome. This project is independent
 of the OpenBSD project and does not imply upstream endorsement.
 
-**Status: first read-only planner implementation and bounded installer research.**
-The planner has an accepted metadata contract, portable tests and completed bounded
-OpenBSD 7.9 amd64 BIOS/TCG planner qualification with exact fixture teardown.
-A disposable research image boots the synthetic UI. No
-production installer, runtime service, supported hardware profile or release exists yet.
-Historical planner evidence binds its recorded source; the current legacy-wrapper/header
-preparation is source-only and does not inherit native acceptance.
+**The first stock installer is in qualification on OpenBSD 8.0 amd64 BIOS.**
+It installs local packages and invokes the consumer's reviewed setup from the
+target filesystem. End-to-end acceptance is tracked in
+[#96](https://github.com/gonz0w/bootweave/issues/96). The earlier read-only
+planner was separately qualified on OpenBSD 7.9 amd64 BIOS/TCG.
 Project: [gonz0w/bootweave](https://github.com/gonz0w/bootweave).
 The maintainer approved the name and public repository on 2026-10-11.
 
@@ -35,7 +33,8 @@ acceptance. Consumer configuration and runtime remain in each consumer's repo.
 
 ## Start here
 
-- [Adopted stock installer/package/bootstrap source path](docs/design/stock-installer-source.md): deterministic offline site-set assembly and a fixed, unqualified bootstrap; older bespoke executor work remains historical evidence.
+- [Build, install and recover on the stock VM profile](docs/configuration/stock-install.md)
+- [Stock installer and package bootstrap design](docs/design/stock-installer-source.md)
 - [Engineering policy and setup decisions](PROJECT.md), [Agent Temper method](.agent-temper/METHOD.md) and [source revision](.agent-temper/SOURCE.md)
 - [Work selection](docs/engineering/backlog.md) and [documentation guide](docs/process/document-lifecycle.md)
 - [Accepted scope](docs/adr/0001-generic-public-foundation.md)
@@ -71,8 +70,8 @@ signature/DCO checks. Older host-test evidence remains historical.
 
 On an authorized OpenBSD 8.0 development target, `make tools` checks the
 admitted system tools and Python dependencies. The Mac/Linux bootstrap supplies
-the existing portable checks. Run `make test-stock` for the focused OpenBSD stock
-suite when its scope is authorized. Full `make verify` also requires the genuine
+the existing portable checks. Run `make verify-stock` for the first installer's
+native build, stock tests and source checks. Full `make verify` also requires the genuine
 authentication inputs and authority described in the development prerequisites.
 Results apply to the exact source and environment that ran.
 
