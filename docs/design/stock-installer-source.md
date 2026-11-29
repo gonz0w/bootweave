@@ -107,6 +107,34 @@ reply confirms its target and child checks for completion. The consumer owns
 the write admission and durable state checks.
 Copying a descriptor or replaying the request byte cannot create that trust.
 
+### Read-only build-time media check
+
+In a trusted OpenBSD 8.0 amd64 build guest, run the reviewed
+`tools/stock-media-check.sh` from outside the transfer media. Pass the
+absolute mount path of the read-only companion, the absolute path of the
+independently admitted companion public key, and the approved SHA-256 digests
+of that key and the signed companion manifest, in that order. Obtain those
+digests through the operator's reviewed input record.
+
+The checker uses the build system's OpenBSD release key and the official
+`8.0/amd64/SHA256.sig` to verify the six stock sets in the scoped BIOS VM
+profile. It checks `stock-supervisor` and `site80.tgz` using the separately
+pinned key and `bootweave/SHA256.sig`. The reference ISO used during the lab
+commissioning run lacks the official detached set manifest. Add the unmodified
+release manifest when assembling a companion for this check. The checker
+refuses when that manifest is absent. Its effects are limited to reading files
+and reporting the verification result.
+
+This build-time check prepares media evidence for the trusted ramdisk entry.
+Before enabling that entry, bind the stock installer's actual source
+and set selection to these verified files, preserve independent package trust
+and establish the protected consumer input contract. OpenBSD's stock verifier
+expects a publisher checksum for each selected set. The companion-signed site
+archive needs its own authenticated handoff because the upstream release
+manifest does not cover it. The existing reference run used a test-harness
+confirmation at the stock prompt. Generic source-selection handling remains
+open.
+
 ## Refusal, failure and acceptance
 
 The public install.site entry **unconditionally exits77** with no environment

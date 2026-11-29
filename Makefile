@@ -47,14 +47,14 @@ check:
 	sh tools/check-repo.sh
 
 lint:
-	$(DEV_TOOL) shellcheck installer/stock/install.site
+	$(DEV_TOOL) shellcheck installer/stock/install.site tools/stock-media-check.sh
 	$(DEV_TOOL) shellcheck tools/check-repo.sh tools/run-development-tool.sh .githooks/pre-commit .githooks/commit-msg research/ui/native-smoke.sh research/ramdisk/build.sh research/ramdisk/profile research/ramdisk/smoke.sh research/storage/build.sh research/storage/profile research/handoff/build.sh research/handoff/profile research/payload/native_build.sh research/payload/native_run.sh research/payload/auth_native_build.sh research/payload/auth_native_run.sh research/payload/auth_native_cleanup.sh research/payload/placement_build.sh research/payload/placement_run.sh research/payload/review_build.sh research/payload/review_run.sh research/installed/build.sh tests/native_build.sh tests/native_run.sh tests/native_trace_build.sh
 
 test:
 	$(DEV_TOOL) python -m unittest discover -s tools/tests -v
 
 test-stock:
-	$(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site -v
+	$(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site tools.tests.test_stock_media -v
 
 check-stock-metadata:
 	$(PORTABLE_PYTHON) -B -m unittest -v \
