@@ -19,9 +19,17 @@ spec.loader.exec_module(stock)
 
 
 class StockSiteTests(unittest.TestCase):
-    def inputs(self):
+    setup_member = "libexec/archive-indexer/setup"
+    setup_bytes = b"reviewed inactive setup image"
+
+    def inputs(self, *, with_setup=False):
+        contents = "@depend local/libsample:=:libsample-1.0\n"
+        members = []
+        if with_setup:
+            contents += f"@cwd /usr/local\n@bin {self.setup_member}\n"
+            members.append((self.setup_member, self.setup_bytes, tarfile.REGTYPE))
         data = {"libsample-1.0.tgz": package("libsample-1.0"),
-                "archive-indexer-1.0.tgz": package("archive-indexer-1.0", "@depend local/libsample:=:libsample-1.0\n")}
+                "archive-indexer-1.0.tgz": package("archive-indexer-1.0", contents, members=members)}
         return data, {n: hashlib.sha256(v).hexdigest() for n, v in data.items()}, {
             "libsample-1.0.tgz": "openbsd", "archive-indexer-1.0.tgz": "consumer"}
 
@@ -101,10 +109,10 @@ class StockSiteTests(unittest.TestCase):
     def setup(self):
         return {"package": "archive-indexer-1.0.tgz",
                 "path": "/usr/local/libexec/archive-indexer/setup",
-                "sha256": "a"*64, "arguments": ["initialize"]}
+                "sha256": hashlib.sha256(self.setup_bytes).hexdigest(), "arguments": ["initialize"]}
 
     def test_unrelated_consumer_setup_is_digest_bound_and_literal(self):
-        data, hashes, trust = self.inputs()
+        data, hashes, trust = self.inputs(with_setup=True)
         setup = self.setup()
         setup["arguments"] = ["$(id)", "a'b", ";echo", "`id`", "--prepare", "@CHECKSUMS@"]
         blob, report = stock.site_set(data, hashes, trust, architecture="amd64",
@@ -143,6 +151,32 @@ class StockSiteTests(unittest.TestCase):
             with self.subTest(setup=setup), self.assertRaises(ValueError):
                 stock.site_set(*self.inputs(), architecture="amd64",
                                root_package="archive-indexer-1.0.tgz", setup=setup)
+
+    def test_setup_must_match_selected_package_member(self):
+        setup = self.setup()
+        name = setup["package"]
+        _, report = stock.site_set(*self.inputs(with_setup=True), architecture="amd64",
+                                  root_package=name, setup=setup)
+        self.assertEqual(report["setup"], setup)
+        member = self.setup_member
+        matching = f"@cwd /usr/local\n@bin {member}\n"
+        ordinary = (member, self.setup_bytes, tarfile.REGTYPE)
+        dependency = "@depend local/libsample:=:libsample-1.0\n"
+        variants = (
+            ("wrong bytes", matching, [(member, b"different setup image", tarfile.REGTYPE)]),
+            ("missing member", matching, []),
+            ("missing declaration", "@cwd /usr/local\n", [ordinary]),
+            ("wrong prefix", f"@cwd /opt\n{member}\n", [ordinary]),
+            ("not a regular file", matching, [(member, b"", tarfile.SYMTYPE)]),
+        )
+        for label, contents, members in variants:
+            with self.subTest(label=label):
+                data, hashes, trust = self.inputs()
+                data[name] = package(name.removesuffix(".tgz"), dependency + contents, members=members)
+                hashes[name] = hashlib.sha256(data[name]).hexdigest()
+                with self.assertRaisesRegex(ValueError, "setup (entry|member)"):
+                    stock.site_set(data, hashes, trust, architecture="amd64",
+                                   root_package=name, setup=setup)
 
     def test_actual_bootstrap_control_flow_stops_without_retry(self):
         # Test-copy only: replace EVERY effectful function with fixed shell

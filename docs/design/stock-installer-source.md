@@ -45,6 +45,9 @@ startup independently.
 
 The assembler renders deterministic `site80.tgz` bytes in build-host memory,
 containing exact packages, a closed report and `installer/stock/install.site`.
+Before assembly, the selected package must declare the setup file under the
+`/usr/local` prefix and supply an exact regular archive member with the
+reviewed digest. The assembler hashes that member in the package stream.
 Python is build-host tooling only. The bootstrap checks every package against
 the digest embedded in the rendered script before running local-only pkg_add
 with normal signature verification and a fixed cleared child environment. The

@@ -5,8 +5,9 @@ This is packing-list closure, not a signature, shared-library compatibility,
 installed-allocation or package-script safety verdict. Native pkg_add remains
 the package authority. No downloads or production package size cap are added.
 """
-import io
 import gzip
+import hashlib
+import io
 from pathlib import PurePosixPath
 import re
 import tarfile
@@ -44,7 +45,22 @@ def member_key(member, scripts):
     return path.as_posix()
 
 
-def closure(packages, architecture, root_package):
+def setup_declared(packing_list, name):
+    """Match the literal libexec file at the selected installation prefix."""
+    prefix = None
+    count = 0
+    declarations = (name, "@bin " + name, "@file " + name)
+    for line in packing_list.split("\n"):
+        if line.startswith("@cwd "):
+            prefix = line[len("@cwd "):]
+        elif line.startswith("@rcscript /"):
+            prefix = "/etc/rc.d"
+        elif prefix == "/usr/local" and line in declarations:
+            count += 1
+    return count == 1
+
+
+def closure(packages, architecture, root_package, *, setup_entry=None):
     if architecture not in ("amd64", "arm64") or root_package not in packages:
         raise ValueError("missing exact package root/architecture")
     # Package directories use MACHINE_ARCH; pkg_add accepts both MACHINE_ARCH
@@ -63,6 +79,11 @@ def closure(packages, architecture, root_package):
                     raise ValueError("missing bounded first packing list")
                 text = archive.extractfile(first).read().decode("utf-8")
                 scripts = declared_rcscripts(text)
+                setup_member = None
+                if setup_entry is not None and filename == setup_entry[0]:
+                    _, setup_member, setup_digest = setup_entry
+                    if not setup_declared(text, setup_member):
+                        raise ValueError("setup entry must match a unique package declaration")
                 total, members, names = 0, 1, {first.name}
                 for member in archive:
                     if member is first:
@@ -71,8 +92,17 @@ def closure(packages, architecture, root_package):
                     if key in names:
                         raise ValueError("ambiguous archive path")
                     names.add(key)
+                    if key == setup_member:
+                        if (member.name != key or member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE)
+                                or member.sparse is not None or member.size <= 0):
+                            raise ValueError("setup member must be an exact regular file")
+                        with archive.extractfile(member) as data:
+                            if hashlib.file_digest(data, "sha256").hexdigest() != setup_digest:
+                                raise ValueError("setup member digest mismatch")
                     total += member.size if member.isfile() else 0
                     members += 1
+                if setup_member is not None and setup_member not in names:
+                    raise ValueError("setup member missing from selected package")
                 # tar EOF alone does not validate gzip CRC/ISIZE or truncated
                 # footers. Drain through the actual gzip reader's checked EOF.
                 while zipped.read(65536):

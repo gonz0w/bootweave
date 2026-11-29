@@ -63,6 +63,7 @@ check-stock-metadata:
 	    tools.tests.test_stock_site.StockSiteTests.test_refuses_injection_changed_and_incomplete_inventory \
 	    tools.tests.test_stock_site.StockSiteTests.test_assembles_package_with_declared_absolute_regular_rcscript \
 	    tools.tests.test_stock_site.StockSiteTests.test_invalid_extension_refuses_before_archive_creation \
+	    tools.tests.test_stock_site.StockSiteTests.test_setup_must_match_selected_package_member \
 	    tools.tests.test_stock_site.StockSiteTests.test_runtime_source_still_fits_approved_review_envelope
 
 test-ui:

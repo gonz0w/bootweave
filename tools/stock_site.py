@@ -72,10 +72,13 @@ def site_set(packages, expected, authority, *, architecture, root_package, setup
             raise ValueError("changed bytes or unknown trust domain")
         inventory.append({"name": name, "bytes": len(data), "sha256": digest,
                           "authority": authority[name]})
-    measured = closure(packages, architecture, root_package)
+    literals = setup_literals(setup, packages, authority)
+    setup_entry = None
+    if setup is not None:
+        setup_entry = (setup["package"], setup["path"].removeprefix("/usr/local/"), setup["sha256"])
+    measured = closure(packages, architecture, root_package, setup_entry=setup_entry)
     if authority[root_package] != "consumer":
         raise ValueError("root package must use consumer trust")
-    literals = setup_literals(setup, packages, authority)
     literals["@CHECKSUMS@"] = " ".join(
         shlex.quote("SHA256 (/var/db/bootweave/packages/" + item["name"] + ") = " + item["sha256"])
         for item in inventory
