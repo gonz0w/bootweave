@@ -315,12 +315,14 @@ def _run(argv, data, directory, deadline, cancelled):
                             raise Failure('output')
             if not exited:
                 exited = _exited(owner)
+                # A terminal child cannot consume pending input, even if the
+                # selector never reports a write event for the closed pipe.
+                if exited and sent != len(data):
+                    raise Failure('io')
         _stop_owned_group(owner, terminal_deadline)
         rss = _terminal_reap(owner, terminal_deadline)
         if rss is None or rss > CHILD_RSS_CAP:
             raise Failure('resource')
-        if sent != len(data):
-            raise Failure('io')
         return ChildResult(process.returncode, bytes(output), bytes(errors), rss)
     finally:
         primary = sys.exc_info()[1]
