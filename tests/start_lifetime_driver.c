@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Test-only preambles redirect calls AFTER SDK headers, including Darwin's
  * signal-set macros. No production implementation is copied or rewritten. */
+#ifdef __OpenBSD__
+#define _BSD_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
@@ -84,7 +87,6 @@ void lt_forbidden_exit(int);
 #define _exit(s) lt_forbidden_exit(s)
 
 #else
-#include <CommonCrypto/CommonDigest.h>
 /* Reuse the existing inert FD/pipe/close/EOF adapters. Their fork, kill and wait
  * functions are NOT used: the bindings above select pure synthetic models. */
 #define main lt_unused_legacy_main

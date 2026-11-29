@@ -1,10 +1,11 @@
-.PHONY: openbsd native-tools tools hooks check lint test test-stock check-stock-metadata test-ui test-storage test-handoff test-payload test-plan build secrets verify
+.PHONY: openbsd native-tools tools hooks check lint test test-stock check-stock-metadata test-ui test-storage test-handoff test-payload test-plan test-sanitizer-ubsan test-sanitizer-asan build secrets verify
 
 CC = /usr/bin/cc
 DEV_TOOL = sh tools/run-development-tool.sh
 PORTABLE_PYTHON ?= python3.14
 CFLAGS = -O2 -std=c99 -Wall -Wextra -Werror -pedantic
 PLAN_SOURCES = src/main.c src/plan.c src/plan_io.c src/native.c
+SANITIZER_TESTS = test_authenticated test_content test_entry_ownership test_native_entry test_policy test_reserved_capture test_start_lifetime test_trusted_start
 
 build: openbsd bin/bootweave
 
@@ -14,7 +15,7 @@ openbsd:
 native-tools: openbsd
 	$(DEV_TOOL) bootstrap
 
-test test-stock test-ui test-storage test-handoff test-payload test-plan: native-tools
+test test-stock test-ui test-storage test-handoff test-payload test-plan test-sanitizer-ubsan: native-tools
 
 bin/bootweave: $(PLAN_SOURCES) src/plan.h src/private_cli.h
 	$(DEV_TOOL) openbsd
@@ -23,6 +24,13 @@ bin/bootweave: $(PLAN_SOURCES) src/plan.h src/private_cli.h
 
 test-plan:
 	$(DEV_TOOL) python -m unittest discover -s tests -v
+
+test-sanitizer-ubsan:
+	cd tests && /usr/local/bin/python3.14 -B -m unittest $(SANITIZER_TESTS) -v
+
+test-sanitizer-asan:
+	@test "$$(/usr/bin/uname -s)" = Darwin || { echo 'Use the admitted Darwin ASan guest' >&2; exit 77; }
+	cd tests && BOOTWEAVE_SANITIZER_LANE=asan python3.14 -B -m unittest $(SANITIZER_TESTS) -v
 
 tools:
 	$(DEV_TOOL) bootstrap

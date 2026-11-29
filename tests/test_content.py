@@ -4,12 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 import struct
-import sys
 import tempfile
 import unittest
 
 import content_vectors as vectors
 import test_policy
+
+import sanitizer_fixture as sanitizer
 
 ROOT = Path(__file__).resolve().parents[1]
 CAUSES = {name: n for n, name in enumerate(("NONE", "ARGUMENT", "POLICY", "STRUCTURE", "FORMAT"))}
@@ -24,20 +25,21 @@ class ContentTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if sys.platform != "darwin":
-            raise RuntimeError("Mac portable content fixture only; no native dispatch")
+        sanitizer.require_lane()
         cls.directory = Path(tempfile.mkdtemp(prefix="content-build-", dir=ROOT / ".tools"))
         cls.ledger = cls.directory / "observations.jsonl"
         cls.env = {"PATH": "/usr/bin:/bin", "HOME": str(cls.directory), "TMPDIR": str(cls.directory),
                    "LC_ALL": "C", "LANG": "C", "PYTHONDONTWRITEBYTECODE": "1",
                    "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1"}
         cls.flags = ["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g", "-I", str(ROOT / "src")]
+                     *sanitizer.sanitizer_flags(), "-I", str(ROOT / "src")]
         cls.calls = cls.builds = 0
         cls.cache, cls.quarantine, cls.objects = {}, [], []
         for name in ("policy_binding", "plan", "auth_material", "payload_review", "policy_data", "policy_platform"):
             target = cls.directory / (name + ".o")
-            cls.execute(cls.flags + ["-c", str(ROOT / "src" / (name + ".c")), "-o", str(target)], compile_job=True)
+            unit = (sanitizer.refusal_source(name) if name == "policy_platform"
+                    else ROOT / "src" / (name + ".c"))
+            cls.execute(cls.flags + ["-c", str(unit), "-o", str(target)], compile_job=True)
             if name not in ("policy_data", "policy_platform"):
                 cls.objects.append(str(target))
         cls.plain = cls.directory / "content_review.o"
@@ -173,9 +175,9 @@ class ContentTests(unittest.TestCase):
         self.check(inert, expected, binary=self.default)
 
     def test_production_linkage_symbols_and_scoped_storage_budgets(self):
-        symbols = self.execute(["nm", "-u", str(self.plain)]).decode()
+        symbols = sanitizer.symbols(self.execute, self.plain)
         # Sanitizer instrumentation is test-only and intentionally retained.
-        names = {line.split()[-1] for line in symbols.splitlines()}
+        names = symbols
         self.assertLessEqual({x for x in names if "asan" not in x and "ubsan" not in x}, {
             "_bw_compiled_policy", "_bw_policy_bind", "_bw_payload_structure_review",
             "_snprintf", "_memcpy", "_memset", "_bzero", "___stack_chk_fail", "___stack_chk_guard"})

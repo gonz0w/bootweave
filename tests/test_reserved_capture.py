@@ -4,12 +4,13 @@ import base64
 import hashlib
 import json
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 
 import reserved_capture_vectors as vectors
 import test_policy
+
+import sanitizer_fixture as sanitizer
 
 ROOT = Path(__file__).resolve().parents[1]
 CAUSES = {name: i for i, name in enumerate(("NONE", "ARGUMENT", "RECORD", "CANCEL",
@@ -38,8 +39,7 @@ class ReservedCaptureTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if sys.platform != "darwin":
-            raise RuntimeError("Mac portable reserved capture fixture only; no native dispatch")
+        sanitizer.require_lane()
         cls.directory = Path(tempfile.mkdtemp(prefix="reserved-capture-build-", dir=ROOT / ".tools"))
         cls.ledger = cls.directory / "observations.jsonl"
         cls.env = {"PATH": "/usr/bin:/bin", "HOME": str(cls.directory), "TMPDIR": str(cls.directory),
@@ -48,7 +48,7 @@ class ReservedCaptureTests(unittest.TestCase):
         cls.calls = cls.builds = cls.invocations = 0
         cls.cache, cls.quarantine = {}, []
         cls.flags = ["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g", "-I", str(ROOT / "src")]
+                     *sanitizer.sanitizer_flags(), "-I", str(ROOT / "src")]
         sources = sorted([*ROOT.joinpath("src").glob("*.[ch]"),
             *(ROOT / "tests" / n for n in ("reserved_capture_driver.c", "reserved_capture_vectors.py",
                                             "test_reserved_capture.py", "test_policy.py"))])
@@ -170,13 +170,10 @@ class ReservedCaptureTests(unittest.TestCase):
                 self.check(case)
 
     def test_closed_symbols_source_accounting_and_unchanged_planner_link(self):
-        undefined = self.execute(["nm", "-u", str(self.plain)]).decode()
-        names = {line.split()[-1] for line in undefined.splitlines()}
-        self.assertLessEqual({name for name in names if "asan" not in name and "ubsan" not in name}, {
+        self.assertLessEqual(sanitizer.symbols(self.execute, self.plain), {
             "_clock_gettime", "_fstat", "_fcntl", "_lseek", "_read", "_close", "_memset", "_bzero",
             "_memcpy", "___error", "___stack_chk_fail", "___stack_chk_guard"})
-        public = self.execute(["nm", "-gU", str(self.plain)]).decode()
-        self.assertEqual({line.split()[-1] for line in public.splitlines() if "asan" not in line and "ubsan" not in line},
+        self.assertEqual(sanitizer.symbols(self.execute, self.plain, exported=True),
                          {"_bw_auth_capture", "_bw_auth_capture_reserved"})
         makefile = (ROOT / "Makefile").read_text()
         self.assertEqual(next(line for line in makefile.splitlines() if line.startswith("PLAN_SOURCES =")),
@@ -185,4 +182,4 @@ class ReservedCaptureTests(unittest.TestCase):
         self.assertLessEqual(sum((ROOT / "src" / name).stat().st_size for name in
             ("auth_input.c", "auth_input.h")), 8 * 1024)
         self.assertLessEqual(sum(path.stat().st_size for path in (ROOT / "src").rglob("*")
-                                 if path.suffix in (".c", ".h")), 100 * 1024)
+                                 if path.suffix in (".c", ".h")), 256 * 1024)

@@ -16,6 +16,16 @@ remain OpenBSD-only under the October 23 decision in #5/#96. Historical Mac/Linu
 LAB results remain historical. A product target does not automatically determine
 the host for source-only checks. No VM or native authority follows from adoption.
 
+## Sanitizer verification for #96
+
+On 2026-11-29 the owner approved two same-tree results for the eight
+instrumented model fixtures in #96. OpenBSD 8.0 verifies native behavior with
+UBSan trap mode. An admitted Darwin guest supplies ASan coverage with the
+existing UBSan instrumentation. Both results are required. The Darwin result
+is supplemental evidence for those fixtures. The existing OpenBSD execution
+boundary governs other behavior and installer verification. Authentication
+and native effect approvals still apply.
+
 ## Portable checks and target verification
 
 On 2026-10-31, Cam approved the lasting host-policy replacement in

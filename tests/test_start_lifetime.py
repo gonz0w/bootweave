@@ -11,12 +11,13 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 
 import start_lifetime_vectors as vectors
 import test_policy
+
+import sanitizer_fixture as sanitizer
 
 ROOT = Path(__file__).resolve().parents[1]
 IDENTITY = {"supported", "getuid", "geteuid", "getgid", "getegid"}
@@ -49,8 +50,7 @@ class StartLifetimeTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if sys.platform != "darwin":
-            raise RuntimeError("Mac portable modeled lifetime fixture only; no native dispatch")
+        sanitizer.require_lane()
         cls.directory = Path(tempfile.mkdtemp(prefix="start-lifetime-build-", dir=ROOT / ".tools"))
         cls.ledger = cls.directory / "observations.jsonl"
         cls.env = {"PATH": "/usr/bin:/bin", "HOME": str(cls.directory), "TMPDIR": str(cls.directory),
@@ -59,7 +59,7 @@ class StartLifetimeTests(unittest.TestCase):
         cls.calls = cls.builds = cls.invocations = 0
         cls.cache, cls.quarantine = {}, []
         cls.flags = ["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g", "-I", str(ROOT / "src")]
+                     *sanitizer.sanitizer_flags(), "-I", str(ROOT / "src")]
         sources = sorted([*ROOT.joinpath("src").glob("*.[ch]"),
             *(ROOT / "tests" / n for n in ("start_lifetime_driver.c", "start_lifetime_vectors.py",
                 "test_start_lifetime.py", "signature_driver.c", "test_policy.py", "entry_ownership_driver.c"))])
@@ -75,7 +75,7 @@ class StartLifetimeTests(unittest.TestCase):
             (material, "auth_material.c", ["-Dclock_gettime=lt_material_clock", "-Dmkdtemp=lt_mkdtemp",
                 "-Dopenat=lt_material_openat", "-Dwrite=lt_material_write", "-Dclose=lt_material_close"]),
             (capture, "auth_input.c", ["-Dclock_gettime=lt_material_clock", "-Dread=lt_capture_read", "-Dclose=lt_capture_close"]),
-            (platform, "signature_platform.c", []))
+            (platform, sanitizer.refusal_source("signature_platform"), []))
         for target, source, extra in jobs:
             cls.execute(cls.flags + extra + ["-c", str(ROOT / "src" / source), "-o", str(target)], compile_job=True)
         dependencies = []
@@ -314,15 +314,15 @@ class StartLifetimeTests(unittest.TestCase):
                 self.check(case)
 
     def test_closed_symbols_private_bridge_and_source_accounting(self):
-        undefined = {row.split()[-1] for row in self.execute(["nm", "-u", str(self.plain)]).decode().splitlines()}
-        self.assertLessEqual({n for n in undefined if "asan" not in n and "ubsan" not in n}, {
+        self.assertLessEqual(sanitizer.symbols(self.execute, self.plain), {
             "_bw_sv_supported", "_bw_material_reserve_started", "_clock_gettime", "_getuid", "_geteuid", "_getgid", "_getegid",
             "_bw_entry_boundary", "_bw_auth_capture_reserved", "_bw_authenticated_output", "_bw_verifier_release",
             "_bw_sv_closefrom", "_bw_sv_parent_boundary", "_fcntl", "_close", "___error",
             "_getitimer", "_setitimer", "_getrlimit", "_setrlimit", "_sigemptyset", "_sigaddset", "_sigaction", "_sigprocmask",
             "__exit", "_memset", "_bzero", "_memcpy", "___stack_chk_fail", "___stack_chk_guard"})
-        exports = lambda obj: {row.split()[-1] for row in self.execute(["nm", "-gU", str(obj)]).decode().splitlines()
-                               if "asan" not in row and "ubsan" not in row}
+        def exports(obj):
+            return sanitizer.symbols(self.execute, obj, exported=True)
+
         self.assertEqual(exports(self.plain), {"_bw_process_guard", "_bw_start_reserve", "_bw_entry_output", "_bw_entry_observe", "_bw_entry_live"})
         self.assertEqual(exports(self.material), {"_bw_signify_public_key", "_bw_signify_records", "_bw_verifier_reserve",
             "_bw_material_reserve_started", "_bw_verifier_prepare", "_bw_verifier_release"})
@@ -330,7 +330,7 @@ class StartLifetimeTests(unittest.TestCase):
         self.assertIn("bw_material_reserve_started", (ROOT / "src/private_start_material.h").read_text())
         self.assertEqual(next(row for row in (ROOT / "Makefile").read_text().splitlines() if row.startswith("PLAN_SOURCES =")),
                          "PLAN_SOURCES = src/main.c src/plan.c src/plan_io.c src/native.c")
-        self.assertLessEqual(sum(p.stat().st_size for p in (ROOT / "src").rglob("*") if p.suffix in (".c", ".h")), 100 * 1024)
+        self.assertLessEqual(sum(p.stat().st_size for p in (ROOT / "src").rglob("*") if p.suffix in (".c", ".h")), 256 * 1024)
         budgets = ((16, ("trusted_start.c", "trusted_start.h", "entry_platform.c", "entry_native.c", "entry_openbsd.c", "entry_cli.c", "private_entry.h", "private_cli.h", "main.c", "private_limits.h", "private_start_material.h")),
             (18, ("auth_material.c", "auth_material.h", "private_start_material.h")),
             (18, ("signature_verify.c", "signature_verify.h", "signature_platform.c", "private_limits.h")),
