@@ -15,6 +15,35 @@ import zlib
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9+_.-]*\Z")
 
 
+RCSCRIPT = re.compile(r"/etc/rc\.d/[A-Za-z0-9][A-Za-z0-9+_.-]*\Z")
+
+
+def declared_rcscripts(packing_list):
+    scripts = set()
+    for line in packing_list.splitlines():
+        if line.startswith("@rcscript "):
+            path = line[len("@rcscript "):]
+            if not RCSCRIPT.fullmatch(path) or path in scripts:
+                raise ValueError("invalid or duplicate rcscript declaration")
+            scripts.add(path)
+    return scripts
+
+
+def member_key(member, scripts):
+    path = PurePosixPath(member.name)
+    if path.is_absolute():
+        # pkg_create records native rcscript members at their installed absolute
+        # name. Measure only a literal, declared regular file and share the same
+        # duplicate namespace as its relative spelling. Never extract it here.
+        if (member.name not in scripts or member.type not in
+                (tarfile.REGTYPE, tarfile.AREGTYPE) or member.sparse is not None):
+            raise ValueError("ambiguous archive path")
+        return path.as_posix()[1:]
+    if str(path) == "." or ".." in path.parts:
+        raise ValueError("ambiguous archive path")
+    return path.as_posix()
+
+
 def closure(packages, architecture, root_package):
     if architecture not in ("amd64", "arm64") or root_package not in packages:
         raise ValueError("missing exact package root/architecture")
@@ -33,14 +62,15 @@ def closure(packages, architecture, root_package):
                 if first is None or first.name != "+CONTENTS" or not first.isfile() or not 0 < first.size <= 262144:
                     raise ValueError("missing bounded first packing list")
                 text = archive.extractfile(first).read().decode("utf-8")
+                scripts = declared_rcscripts(text)
                 total, members, names = 0, 1, {first.name}
                 for member in archive:
                     if member is first:
                         continue
-                    path = PurePosixPath(member.name)
-                    if str(path) in names or str(path)=="." or path.is_absolute() or ".." in path.parts:
+                    key = member_key(member, scripts)
+                    if key in names:
                         raise ValueError("ambiguous archive path")
-                    names.add(str(path))
+                    names.add(key)
                     total += member.size if member.isfile() else 0
                     members += 1
                 # tar EOF alone does not validate gzip CRC/ISIZE or truncated

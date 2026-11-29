@@ -10,12 +10,16 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
-def package(name, dependency="", arch="amd64", data=b"inert product bytes"):
+def package(name, dependency="", arch="amd64", data=b"inert product bytes", *, members=()):
     output = io.BytesIO()
     with tarfile.open(fileobj=output, mode="w:gz") as archive:
         contents = ("@name "+name+"\n@arch "+arch+"\n"+dependency).encode()
-        for filename, raw in [("+CONTENTS", contents), ("bin/inert", data)]:
+        for filename, raw, kind in (("+CONTENTS", contents, tarfile.REGTYPE),
+                                    ("bin/inert", data, tarfile.REGTYPE), *members):
             member = tarfile.TarInfo(filename)
+            member.type = kind
+            if kind == tarfile.SYMTYPE:
+                member.linkname = "bin/inert"
             member.size = len(raw)
             archive.addfile(member, io.BytesIO(raw))
     return output.getvalue()
@@ -60,6 +64,32 @@ class PackageClosureTests(unittest.TestCase):
             with self.subTest(arch=arch, media=media), self.assertRaises(ValueError):
                 module.closure({"archive-indexer-0.0.tgz": package("archive-indexer-0.0", arch=arch)},
                                media, "archive-indexer-0.0.tgz")
+
+    def test_measures_declared_openbsd_rcscript_as_ordinary_member(self):
+        path = "/etc/rc.d/archive_indexer"
+        name = "archive-indexer-0.0.tgz"
+        data = package(name[:-4], f"@rcscript {path}\n", members=[(path, b"inert", tarfile.REGTYPE)])
+        result = module.closure({name: data}, "amd64", name)
+        measured = result["packages"][name]
+        self.assertEqual(measured["members"], 3)
+        self.assertEqual(measured["regular_member_bytes"], len(b"inert product bytesinert"))
+
+    def test_rcscript_requires_exact_declaration_and_unique_regular_member(self):
+        path = "/etc/rc.d/archive_indexer"
+        name = "archive-indexer-0.0.tgz"
+        declaration = f"@rcscript {path}\n"
+        regular = (path, b"", tarfile.REGTYPE)
+        for contents, members in (
+                ("", [regular]),
+                ("@rcscript /etc/rc.d/other\n", [regular]),
+                ("@rcscript /etc/other\n", [("/etc/other", b"", tarfile.REGTYPE)]),
+                (declaration, [("/etc/rc.d//archive_indexer", b"", tarfile.REGTYPE)]),
+                (declaration, [(path, b"", tarfile.SYMTYPE)]),
+                (declaration, [regular, (path[1:], b"", tarfile.REGTYPE)]),
+                (declaration, [regular, regular]),
+                (declaration * 2, [regular])):
+            with self.subTest(declaration=contents, members=len(members)), self.assertRaises(ValueError):
+                module.closure({name: package(name[:-4], contents, members=members)}, "amd64", name)
 
     def test_refuses_bad_gzip_footer_and_member_aliases(self):
         data=self.inputs()

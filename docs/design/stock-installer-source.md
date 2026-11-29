@@ -16,7 +16,12 @@ and an exact `root_package`. There is no product ID, name prefix or product allo
 The root must have consumer trust. `tools/package_closure.py` checks the reachable
 acyclic supplied default-name dependency closure and measures archive/member bytes
 without extraction or execution. Media arm64 maps to package directory aarch64;
-accepted packing-list architecture retains its original value. Package predicates,
+accepted packing-list architecture retains its original value. The closure
+reader measures native absolute `/etc/rc.d/<name>` entries only when each one
+matches a literal `@rcscript` declaration and is an ordinary regular archive
+member. Relative aliases and duplicate declarations refuse. Absolute paths
+outside that narrow package format still refuse. This is metadata handling.
+No archive member is extracted or run. Package predicates,
 shared-library/script compatibility, signatures, installed allocation and supported
 boards remain native qualification, not inferred from this metadata.
 
