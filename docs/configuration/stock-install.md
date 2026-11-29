@@ -96,10 +96,17 @@ installation inputs and a local smoke check. Release acceptance is tracked in
    supervisor exit of 78 reports an incomplete attempt. Follow the recovery
    procedure below if setup fails or its completion reply is missing.
 4. After successful installation, sync and halt, detach both optical drives,
-   then cold-boot the same disk. Run the consumer's documented smoke check and
-   record a non-secret observation of its configuration. Restart from that disk,
-   repeat the check and compare the configuration observation. Record both boots
-   and any relink or startup failures before reporting acceptance.
+   then cold-boot the same disk. Exercise a consumer function with a known
+   input and compare its result with an independently known expected output.
+   Record a non-secret observation of the commissioned configuration as well.
+5. Allow background kernel relinking to finish before requesting a restart.
+   In the running kernel's directory under `/usr/share/relink/kernel/`, check
+   that `relink.log` was written since this boot and contains
+   `Kernel has been relinked and is active on next reboot.` Check the resulting
+   kernel with `sha256 -C /var/db/kernel.SHA256 /bsd`. On failure, retain the
+   current log before another boot replaces it. Restart from the same disk,
+   repeat the consumer check, compare the configuration observation, and wait
+   for the new boot's relink and checksum checks before the final halt.
 
 ## Recover from a partial install
 
