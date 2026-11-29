@@ -62,8 +62,9 @@ Installer execution, builds, behavior tests and cross-build validation require
 OpenBSD. For the owner-approved #95/#102 documentation adoption, use existing
 supported-host content/lint/secrets, bundle/link, hook/signature/DCO checks and
 separate review; no runtime suite is needed for unchanged executable source.
-[PROJECT](PROJECT.md) records that scoped decision. Other changes retain their
-OpenBSD/full `make verify` gates; follow [development](docs/engineering/development.md)
+[PROJECT](PROJECT.md) records that scoped decision. For #96 use the
+[first stock installer gate](docs/policy/verification.md#first-stock-installer-delivery).
+Other behavior changes require OpenBSD and full `make verify`. Follow [development](docs/engineering/development.md)
 for tools and target authority. No GitHub Actions, runners or hosted success publishers.
 
 For behavior, define meaningful acceptance/failure checks first and prefer

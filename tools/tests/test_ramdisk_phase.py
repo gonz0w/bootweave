@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Exercise only the ramdisk phase protocol on a local socket pair."""
+"""Check stock installer confirmation, archive delivery and phase acknowledgements."""
 import io
+import os
 from pathlib import Path
 import socket
 import subprocess
 import tarfile
 import tempfile
+import termios
 import unittest
 
 
@@ -15,6 +17,36 @@ ADDED = "\n".join(line[1:] for line in DELTA if line.startswith("+") and not lin
 
 
 class RamdiskPhaseTests(unittest.TestCase):
+    def test_confirmation_before_target_open(self):
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "confirm"
+            subprocess.run(["/usr/bin/cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                            ROOT / "src/stock_supervisor.c", ROOT / "tests/stock_confirmation.c",
+                            "-o", binary], check=True, timeout=90)
+            for line, stdin_tty, stdout_tty, expected in (
+                (b"install wd0\n", True, True, 79),
+                (b"install wd1\n", True, True, 78),
+                (b"install wd0 extra\n", True, True, 78),
+                (b"\n", True, True, 78),
+                (None, True, True, 78),
+                (b"install wd0\n", False, True, 78),
+                (b"install wd0\n", True, False, 78),
+            ):
+                with self.subTest(line=line, stdin_tty=stdin_tty, stdout_tty=stdout_tty):
+                    master, slave = os.openpty()
+                    try:
+                        if stdin_tty:
+                            eof = termios.tcgetattr(slave)[6][termios.VEOF]
+                            os.write(master, line if line is not None else eof)
+                        result = subprocess.run([binary], stdin=slave if stdin_tty else None,
+                                                input=None if stdin_tty else line,
+                                                stdout=slave if stdout_tty else subprocess.PIPE,
+                                                timeout=5, check=False)
+                        self.assertEqual(result.returncode, expected)
+                    finally:
+                        os.close(slave)
+                        os.close(master)
+
     def exchange(self, reply):
         function = ADDED[ADDED.index("bw_stage()"):ADDED.index("\n}") + 2]
         parent, child = socket.socketpair()

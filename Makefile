@@ -1,4 +1,4 @@
-.PHONY: openbsd native-tools tools hooks check lint test test-stock check-stock-metadata test-ui test-storage test-handoff test-payload test-plan test-sanitizer-ubsan test-sanitizer-asan build secrets verify
+.PHONY: openbsd native-tools tools hooks check lint test test-stock check-stock-metadata test-ui test-storage test-handoff test-payload test-plan test-sanitizer-ubsan test-sanitizer-asan build secrets verify verify-stock
 
 CC = /usr/bin/cc
 DEV_TOOL = sh tools/run-development-tool.sh
@@ -59,6 +59,7 @@ test-stock:
 check-stock-metadata:
 	$(PORTABLE_PYTHON) -B -m unittest -v \
 	    tools.tests.test_package_closure.PackageClosureTests \
+	    tools.tests.test_stock_site.StockSiteTests.test_separately_pinned_consumer_public_key \
 	    tools.tests.test_stock_site.StockSiteTests.test_measured_deterministic_stock_bootstrap \
 	    tools.tests.test_stock_site.StockSiteTests.test_refuses_injection_changed_and_incomplete_inventory \
 	    tools.tests.test_stock_site.StockSiteTests.test_assembles_package_with_declared_absolute_regular_rcscript \
@@ -82,3 +83,5 @@ secrets:
 	$(DEV_TOOL) gitleaks dir --redact --no-banner --config .gitleaks.toml .
 
 verify: native-tools check lint test test-ui test-storage test-handoff test-payload test-plan secrets
+
+verify-stock: native-tools check lint stock-supervisor test-stock secrets

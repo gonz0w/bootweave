@@ -206,8 +206,9 @@ shell builtins, exercising actual stop-on-failure sequencing without package/roo
 operations; a standalone invocation checks refusal before effects. Shell syntax and ShellCheck cover
 the template and rendered example. C/header plus runtime-shell source remains
 charged to256KiB total and24KiB entry; component/runtime limits are unchanged.
-Full make verify remains held on genuine authentication-fixture effects; focused
-portable checks do not replace that required gate or native acceptance.
+For the first delivery, run `make verify-stock` on the OpenBSD candidate and
+record the real install, setup, cold boot, smoke and restart results under the
+[first stock installer gate](../policy/verification.md#first-stock-installer-delivery).
 
 Central boundary: [Suite-Standards5b5a36e](https://github.com/gonz0w/suite-standards/blob/5b5a36ea63989357c62eba132bec6f59c9e4f1e3/docs/standards.md#product-independence-and-bootweave-boundary).
 Stock references: [install.site](https://man.openbsd.org/OpenBSD-8.0/install.site.5),
