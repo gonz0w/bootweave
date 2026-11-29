@@ -325,19 +325,23 @@ class AuthenticationTests(unittest.TestCase):
                 self.assertEqual(result.summary, b'')
                 if stage == 0:
                     self.assertEqual(len(calls), 1)
-        # Fixed reviewed test programs exercise the actual supervisor, with no
-        # runtime flag or input-selected executable in the controller.
+        # Use a small direct child so timing covers the supervisor and pipe
+        # events without depending on Python interpreter startup in the guest.
+        probe = self.new_path('supervision-child')
+        source = ROOT / 'research/payload/fixtures/supervision_child.c'
+        subprocess.run(['/usr/bin/cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-pedantic',
+                        str(source), '-o', str(probe)], check=True, timeout=15)
         programs = (
-            ('import os; os.write(1,b"X"*4097)', b'', 'output'),
-            ('import os; os.close(0)', b'X' * gate.INPUT_CAP, 'io'),
-            ('import time; time.sleep(2)', b'', 'deadline'),
-            ('import time; time.sleep(2)', b'X' * gate.INPUT_CAP, 'deadline'),
+            ('output', b'', 'output', 2),
+            ('close-input', b'X' * gate.INPUT_CAP, 'io', 2),
+            ('wait', b'', 'deadline', .4),
+            ('wait', b'X' * gate.INPUT_CAP, 'deadline', .4),
         )
-        for program, data, category in programs:
+        for mode, data, category, seconds in programs:
             with self.subTest(category=category):
                 started = time.monotonic()
                 with self.assertRaises(gate.Failure) as failure:
-                    self.child((sys.executable, '-I', '-c', program), data, seconds=.4)
+                    self.child((str(probe), mode), data, seconds=seconds)
                 self.assertEqual(failure.exception.category, category)
                 self.assertLess(time.monotonic() - started, 2)
         limits = self.child((sys.executable, '-I', '-c',
