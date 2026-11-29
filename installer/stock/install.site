@@ -1,8 +1,5 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-3-Clause
-# Reviewed stock installer bootstrap, executed inside the installed root.
-# Rendered package names are exact local filenames, never commands or URLs.
-# The functions deliberately remain dormant until native qualification.
 # shellcheck disable=SC2329
 PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export PATH
@@ -19,8 +16,6 @@ bw_prepare() {
         /bin/mkdir /var/db/bootweave/bootstrap-attempt
 }
 bw_packages() {
-    # A local-only dependency path and normal signature verification. Never
-    # TRUSTED_PKG_PATH, -Dunsigned, a moving mirror, a shell hook or an upgrade.
     /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin \
         PKG_PATH=/var/db/bootweave/packages LANG=C LC_ALL=C \
         /usr/sbin/pkg_add -I @PACKAGES@ >/dev/null 2>&1
@@ -28,34 +23,40 @@ bw_packages() {
 bw_info() (
     cd /var/empty && /usr/bin/env -i PATH="$PATH" LC_ALL=C /usr/sbin/pkg_info "$@" 2>/dev/null
 )
-bw_setup() {
-    # Target custody and executable-closure checks must precede setup.
-    setup_path=@SETUP_PATH@
-    setup_sha256=@SETUP_SHA256@
-    setup_package=@SETUP_PACKAGE@
-    [ -n "$setup_path" ] || return 0 # Package-only installation.
+bw_setup_identity() {
     installed=$(bw_info -e "$setup_package") || return 1
     [ "$installed" = "inst:$setup_package" ] || return 1
     members=$(bw_info -qL "$setup_package") || return 1
     printf '%s\n' "$members" | /usr/bin/grep -Fxq -- "$setup_path" || return 1
     [ -f "$setup_path" ] && [ ! -L "$setup_path" ] || return 1
-    case "$(/usr/bin/stat -f '%u:%g:%Lp:%l' "$setup_path")" in
-    0:0:500:1|0:0:555:1) ;;
+    identity=$(/usr/bin/stat -f '%u:%g:%Lp:%l:%d:%i' "$setup_path") || return 1
+    case "$identity" in
+    0:0:500:1:*|0:0:555:1:*) ;;
     *) return 1 ;;
     esac
     [ "$(/bin/sha256 -q "$setup_path")" = "$setup_sha256" ] || return 1
+    printf '%s\n' "$identity"
+}
+bw_setup() {
+    setup_path=@SETUP_PATH@
+    setup_sha256=@SETUP_SHA256@
+    setup_package=@SETUP_PACKAGE@
+    [ -n "$setup_path" ] || return 0 # Package-only installation.
+    before=$(bw_setup_identity) || return 1
     /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin LANG=C LC_ALL=C TZ=UTC \
-        "$setup_path" @SETUP_ARGUMENTS@ >/dev/null 2>&1
+        "$setup_path" @SETUP_ARGUMENTS@ >/dev/null 2>&1 || return 1
+    after=$(bw_setup_identity) && [ "$before" = "$after" ]
 }
 bw_bootstrap() {
     bw_prepare || { bw_log prepare failed; return 1; }
+    target=$(/usr/bin/stat -f '%d:%i' /) || return 1
     bw_log packages started || return 1
     bw_packages || { bw_log packages failed; return 1; }
     bw_log setup started || return 1
     bw_setup || { bw_log setup failed; return 1; }
+    [ "$(/usr/bin/stat -f '%d:%i' /)" = "$target" ] || return 1
     bw_log setup completed
 }
 
-# Native media authentication, exact target/site inputs and first-boot/product
-# acceptance are unqualified. No environment switch opens this installed entry.
+# Target custody and first boot remain unqualified.
 exit 77

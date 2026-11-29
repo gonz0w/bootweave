@@ -50,7 +50,10 @@ normal signatures and a fixed cleared child environment. The installed package
 database must resolve the exact selected package and list the literal installed
 setup path as one of its members. The optional setup entry must also be a regular
 non-symlink single-link root:wheel file, mode0500 or0555, with the admitted
-executable digest before its one attempted invocation. It receives only
+executable digest before its one attempted invocation. After successful child
+exit, the bootstrap rechecks package membership, file metadata and bytes,
+and requires the original executable and target-root device/inode pairs to match.
+It receives only
 the selected arguments in a fixed environment. No shell interpreter, environment
 hook, eval, guessed role transition or suite-specific dispatch is supplied by
 Bootweave. A reviewed consumer may implement its own setup in that package entry;

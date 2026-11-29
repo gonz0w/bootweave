@@ -112,7 +112,7 @@ class StockSiteTests(unittest.TestCase):
         self.assertIn("setup_package=archive-indexer-1.0\n", script)
         self.assertLess(script.index('bw_info -qL "$setup_package"'),
                         script.index('/bin/sha256 -q "$setup_path"'))
-        self.assertIn("0:0:500:1|0:0:555:1", script)
+        self.assertIn("0:0:500:1:*|0:0:555:1:*", script)
         self.assertNotIn("@SETUP_", script)
         syntax = subprocess.run(["/bin/sh", "-n"], input=script, text=True,
                                 capture_output=True, timeout=2, check=False)
@@ -147,17 +147,24 @@ class StockSiteTests(unittest.TestCase):
         self.assertTrue(source.endswith("exit 77\n"))
         body = source[:-len("exit 77\n")] + '''
 fault=$1
+setup_seen=
+stat() {
+    if [ "$fault" = target ] && [ -n "$setup_seen" ]; then printf '42:52\\n';
+    else printf '42:12\\n'; fi
+}
 bw_prepare() { printf 'prepare\\n'; if [ "$fault" = prepare ]; then return 1; fi; }
 bw_packages() { printf 'packages\\n'; if [ "$fault" = packages ]; then return 1; fi; }
-bw_setup() { printf 'setup\\n'; if [ "$fault" = setup ]; then return 1; fi; }
+bw_setup() { setup_seen=1; printf 'setup\\n'; if [ "$fault" = setup ]; then return 1; fi; }
 bw_log() { printf 'log:%s:%s\\n' "$1" "$2"; }
 bw_bootstrap
 '''
+        body = body.replace("/usr/bin/stat -f '%d:%i' /", "stat")
         prefix = "prepare\nlog:packages:started\npackages\n"
         expected = {
             "prepare": (1, "prepare\nlog:prepare:failed\n"),
             "packages": (1, prefix+"log:packages:failed\n"),
             "setup": (1, prefix+"log:setup:started\nsetup\nlog:setup:failed\n"),
+            "target": (1, prefix+"log:setup:started\nsetup\n"),
             "none": (0, prefix+"log:setup:started\nsetup\nlog:setup:completed\n"),
         }
         for fault, (code, output) in expected.items():
