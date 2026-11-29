@@ -3,6 +3,9 @@
 set -eu
 
 cd "$(dirname "$0")/.."
+if [ "$(/usr/bin/uname -s)" = OpenBSD ]; then
+    exec sh tools/run-development-tool.sh python tools/check-repo.py
+fi
 if [ -x .tools/venv/bin/python3 ]; then
     exec .tools/venv/bin/python3 tools/check-repo.py
 fi

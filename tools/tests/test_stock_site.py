@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import io
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -32,6 +33,17 @@ class StockSiteTests(unittest.TestCase):
         self.assertEqual(report["site_archive_bytes"], len(blob))
         self.assertIsNone(report["installed_unpacked_bytes"])
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
+            embedded = json.loads(archive.extractfile("var/db/bootweave/closure.json").read())
+            self.assertEqual(embedded, {key: value for key, value in report.items()
+                                        if key != "site_archive_bytes"})
+            self.assertEqual(report["status"], "source-unqualified")
+            self.assertEqual(report["root_package"], "archive-indexer-1.0.tgz")
+            self.assertIsNone(report["setup"])
+            self.assertIsNone(report["stock_sets_bytes"])
+            self.assertEqual(report["dependency_completeness"], "not established")
+            self.assertEqual({item["name"]: (item["sha256"], item["authority"])
+                              for item in report["packages"]},
+                             {name: (inputs[1][name], inputs[2][name]) for name in inputs[0]})
             script = archive.extractfile("install.site").read().decode()
             self.assertTrue(script.endswith("exit 77\n"))
             self.assertIn("/usr/sbin/pkg_add -I '/var/db/bootweave/packages/archive-indexer-1.0.tgz' '/var/db/bootweave/packages/libsample-1.0.tgz'", script)
@@ -52,6 +64,35 @@ class StockSiteTests(unittest.TestCase):
                 stock.site_set(data, changed, authority, architecture="amd64", root_package="archive-indexer-1.0.tgz")
         with self.assertRaises(ValueError):
             stock.site_set(data, hashes, {k: "trusted-because-caller-said-so" for k in data}, architecture="amd64", root_package="archive-indexer-1.0.tgz")
+
+        # The author recipe must not turn a trust label into admission or
+        # silently drop an unresolved dependency from the selected root.
+        root_name = "archive-indexer-1.0.tgz"
+        for rejected_trust in ({root_name: "consumer"},
+                               {name: "openbsd" for name in data}):
+            with self.assertRaises(ValueError):
+                stock.site_set(data, hashes, rejected_trust, architecture="amd64",
+                               root_package=root_name)
+        with self.assertRaises(ValueError):
+            stock.site_set({root_name: data[root_name]}, {root_name: hashes[root_name]},
+                           {root_name: "consumer"}, architecture="amd64", root_package=root_name)
+
+    def test_assembles_package_with_declared_absolute_regular_rcscript(self):
+        data, hashes, trust = self.inputs()
+        path, body = "/etc/rc.d/libsample", b"inert rc-script bytes"
+        data["libsample-1.0.tgz"] = package("libsample-1.0", "@rcscript "+path+"\n",
+                                           data=b"", members=[(path, body, tarfile.REGTYPE)])
+        hashes["libsample-1.0.tgz"] = hashlib.sha256(data["libsample-1.0.tgz"]).hexdigest()
+        blob, report = stock.site_set(data, hashes, trust, architecture="amd64",
+                                      root_package="archive-indexer-1.0.tgz")
+        self.assertEqual(report["packing_list_closure"]["dependency_order"],
+                         ["libsample-1.0.tgz", "archive-indexer-1.0.tgz"])
+        self.assertEqual(report["packing_list_closure"]["regular_member_bytes"],
+                         len(body)+len(b"inert product bytes"))
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
+            self.assertEqual(archive.extractfile("var/db/bootweave/packages/libsample-1.0.tgz").read(),
+                             data["libsample-1.0.tgz"])
+            self.assertTrue(archive.extractfile("install.site").read().endswith(b"exit 77\n"))
 
     def setup(self):
         return {"package": "archive-indexer-1.0.tgz",

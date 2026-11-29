@@ -31,10 +31,19 @@ and native tests as not run/not applicable to this batch, not as passing results
 Runtime execution, builds, behavior tests and cross-build validation remain
 OpenBSD-only under #5/#96. Use an explicitly authorized target, admitted native
 tool versions, exact source and issue effects/resource limits. The interpreter is
-pinned in `.python-version`; Python is development-only. The published bootstrap
-still installs Mac/Linux ShellCheck/Gitleaks artifacts and PyYAML under `.tools/`;
-it is not an OpenBSD setup path. The OpenBSD adaptation remains separately held
-work. Do not import it into this documentation batch or run foreign binaries.
+pinned in `.python-version`; Python is development-only.
+
+On OpenBSD 8.0, `make tools` checks the admitted base tools and the preinstalled
+Python, PyYAML, ShellCheck and Gitleaks under their fixed system paths. It checks
+versions and ownership, and creates a private `.tools/` working directory. Admit
+tool provenance and package signatures separately. Tool provisioning is an
+authorized operation on the disposable target. The existing Mac/Linux bootstrap
+and portable `make check lint secrets` retain their checkout-local tool paths.
+
+`make check-stock-metadata` runs the portable stock assembly and metadata cases.
+`make test-stock` adds the intercepted shell control-flow and entry-refusal cases
+on OpenBSD. `make verify` runs the existing aggregate suite with the native adapter
+and requires the genuine authentication inputs.
 
 Read Makefile and the owning issue for command effects. The full aggregate has
 genuine authentication fixture requirements; keys/signatures and native inputs

@@ -69,13 +69,12 @@ other hosts. For the documentation-only method adoption, PROJECT records the
 owner-approved supported-host content/lint/secrets, provenance/link, hook and
 signature/DCO checks. Older host-test evidence remains historical.
 
-The published tool bootstrap still describes Mac/Linux artifacts; it is not a
-supported OpenBSD setup recipe. The OpenBSD adaptation and authentication inputs
-are separately held work. Do not run the old bootstrap or replace missing tools
-with arbitrary downloads. For behavior/tooling work, once prerequisites are
-admitted the required final command is `make verify` from the repository root.
-Missing prerequisites mean verification is unavailable, not passed. The scoped
-documentation-adoption checks do not qualify installer or tooling behavior.
+On an authorized OpenBSD 8.0 development target, `make tools` checks the
+admitted system tools and Python dependencies. The Mac/Linux bootstrap supplies
+the existing portable checks. Run `make test-stock` for the focused OpenBSD stock
+suite when its scope is authorized. Full `make verify` also requires the genuine
+authentication inputs and authority described in the development prerequisites.
+Results apply to the exact source and environment that ran.
 
 Checks run locally in the foreground. GitHub Actions and hosted/self-hosted runners
 are not used. Signed Conventional Commits, author DCO and reviewed PRs are required.
