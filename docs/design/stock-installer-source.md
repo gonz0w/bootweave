@@ -125,15 +125,21 @@ release manifest when assembling a companion for this check. The checker
 refuses when that manifest is absent. Its effects are limited to reading files
 and reporting the verification result.
 
-This build-time check prepares media evidence for the trusted ramdisk entry.
-Before enabling that entry, bind the stock installer's actual source
-and set selection to these verified files, preserve independent package trust
-and establish the protected consumer input contract. OpenBSD's stock verifier
-expects a publisher checksum for each selected set. The companion-signed site
-archive needs its own authenticated handoff because the upstream release
-manifest does not cover it. The existing reference run used a test-harness
-confirmation at the stock prompt. Generic source-selection handling remains
-open.
+An optional fifth argument names a trusted staging parent. The checker creates
+a fresh private tree beneath it and verifies the copied files before printing
+the tree's path. The stock view at `8.0/amd64` contains exactly the six stock
+sets and the official release manifest. The companion view at `bootweave`
+contains the same signed site archive, supervisor and signed companion
+manifest. Failed verification removes the staged tree. Run the four-argument
+check on the projected tree to verify it again and detect any extra file in
+the stock view.
+
+The stock installer expects its publisher checksum for each selected set. Its
+source directory therefore needs to expose only the stock view. The trusted
+ramdisk handoff must use the companion view separately and extract the
+authenticated site archive before stock calls `install.site`. The build tool
+only prepares the two verified inputs. Runtime selection and target custody
+still require qualification within the existing entry budget.
 
 ## Refusal, failure and acceptance
 

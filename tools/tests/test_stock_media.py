@@ -33,6 +33,8 @@ class StockMediaTests(unittest.TestCase):
         for name in (*STOCK_FILES, "stock-supervisor", "site80.tgz", "SHA256.sig"):
             (self.sets / name).write_text("inert artifact\n")
         self.calls = work / "calls"
+        self.staging = work / "staging"
+        self.staging.mkdir()
         self.script = (ROOT / "tools/stock-media-check.sh").read_text()
         # The doubles exercise only shell routing. No real verifier, package
         # commands, disk device or mount operation is used.
@@ -53,7 +55,7 @@ sha256() {{
     esac
 }}
 signify() {{
-    printf '%s\\n' "$*" >> "$calls"
+    printf '%s|%s\\n' "$PWD" "$*" >> "$calls"
     case "$3" in
         */base.pub) [ "$fault" != publisher ] ;;
         */companion.pub) [ "$fault" != companion ] ;;
@@ -62,14 +64,16 @@ signify() {{
 }}
 """)
 
-    def verify(self, *, fault="", key_pin=None, manifest_pin=None):
+    def verify(self, *, fault="", key_pin=None, manifest_pin=None, stage=False):
         args = [
             str(self.media), str(self.key), key_pin or self.key_pin,
             manifest_pin or self.manifest_pin,
         ]
+        if stage:
+            args.append(str(self.staging))
         return subprocess.run(
             ["/bin/sh", "-s", "--", *args], env={"fault": fault},
-            input=self.script, text=True, capture_output=True, timeout=3,
+            input=self.script, text=True, capture_output=True, timeout=15,
             check=False,
         )
 
@@ -78,8 +82,8 @@ signify() {{
         self.assertEqual((result.returncode, result.stdout, result.stderr),
                          (0, "Bootweave media verified.\n", ""))
         self.assertEqual(self.calls.read_text().splitlines(), [
-            f"-Cq -p {self.publisher} -x SHA256.sig {' '.join(STOCK_FILES)}",
-            f"-Cq -p {self.key} -x {self.manifest} stock-supervisor site80.tgz",
+            f"{self.sets}|-Cq -p {self.publisher} -x SHA256.sig {' '.join(STOCK_FILES)}",
+            f"{self.sets}|-Cq -p {self.key} -x {self.manifest} stock-supervisor site80.tgz",
         ])
 
     def test_refuses_early_if_pins_or_files_do_not_match(self):
@@ -99,3 +103,32 @@ signify() {{
                 self.assertEqual((result.returncode, result.stdout), (78, ""))
                 self.assertIn("verification failed", result.stderr)
                 self.assertEqual(len(self.calls.read_text().splitlines()), calls)
+
+    def test_projects_exact_sets_and_verifies_the_staged_site(self):
+        (self.sets / "extra.tgz").write_bytes(b"ignored outside fixed inventory")
+        result = self.verify(stage=True)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        staged = Path(result.stdout.strip())
+        sets = staged / "8.0" / "amd64"
+        companion = staged / "bootweave"
+        self.assertEqual(staged.parent, self.staging)
+        self.assertEqual({entry.name for entry in sets.iterdir()}, {*STOCK_FILES, "SHA256.sig"})
+        self.assertEqual({entry.name for entry in companion.iterdir()},
+                         {"stock-supervisor", "site80.tgz", "SHA256.sig"})
+        self.assertEqual((companion / "site80.tgz").read_bytes(), (self.sets / "site80.tgz").read_bytes())
+        self.assertEqual((companion / "SHA256.sig").read_bytes(), self.manifest.read_bytes())
+        self.assertEqual(self.calls.read_text().splitlines(), [
+            f"{sets}|-Cq -p {self.publisher} -x SHA256.sig {' '.join(STOCK_FILES)}",
+            f"{companion}|-Cq -p {self.key} -x {companion / 'SHA256.sig'} stock-supervisor site80.tgz",
+        ])
+        self.media = staged
+        self.assertEqual(self.verify().returncode, 0)
+        self.calls.unlink()
+        (sets / "site80.tgz").write_bytes(b"inert misplaced site")
+        self.assertEqual(self.verify().returncode, 78)
+        self.assertFalse(self.calls.exists())
+
+    def test_retires_staging_after_verification_failure(self):
+        result = self.verify(stage=True, fault="companion")
+        self.assertEqual((result.returncode, result.stdout), (78, ""))
+        self.assertEqual(list(self.staging.iterdir()), [])
