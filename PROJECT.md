@@ -6,6 +6,23 @@ work. [Issue #102](https://github.com/gonz0w/bootweave/issues/102) owns this met
 adoption within the existing #95 documentation batch. Cam owns material policy
 decisions; recorded answers persist across agents and sessions.
 
+## Stage-specific guidance
+
+Keep [policy.toml](policy.toml) as the sole declaration of selected
+modules and dependencies. Directory presence does not select a module. Read the owning work record
+and the [method entry](.agent-temper/METHOD.md#start-here). Follow the
+[reading paths](.agent-temper/docs/reference/workflow.md#find-the-guidance-for-your-next-step)
+and applicable local requirements before each action. Read any governing
+prerequisites and current exceptions before relying on their scope.
+Use the sections of the local rules that govern the action.
+
+| Before this action | Local policy |
+| --- | --- |
+| Select or resume work | [work and issue selection](docs/policy/work.md) |
+| Plan or run verification | [verification](docs/policy/verification.md) |
+| Resolve a permission or review boundary | [action authority](docs/policy/authority.md) |
+| Choose or apply an optional role | [optional role selection](docs/policy/routing.md) |
+
 ## Method and local contracts
 
 Agent Temper supplies methodology, process and engineering practices. It selects
@@ -80,9 +97,8 @@ Read the canonical [historical finite decisions](docs/policy/history.md#one-time
 ## Explicit policy selection
 
 The owner-selected modular adoption in [issue #109](https://github.com/gonz0w/bootweave/issues/109)
-uses root [policy.toml](policy.toml) as the sole selected-module record. Read every
-selected module and its declared prerequisites before work; linked local contracts
-retain their existing applicability. PROJECT remains the entry point and retains
+uses root [policy.toml](policy.toml) as the sole selected-module record. Use the [stage-specific guidance](#stage-specific-guidance) before work.
+Linked local contracts retain their existing applicability. PROJECT remains the entry point and retains
 its prior heading anchors as pointers to the canonical extracted clauses.
 
 Compatible stronger rules apply together. The owner controls required-policy,
