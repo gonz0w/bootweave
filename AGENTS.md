@@ -3,10 +3,10 @@
 Follow the [portable-check and target policy](docs/policy/verification.md#portable-checks-and-target-verification)
 for source checks; OpenBSD native and integration gates remain separate.
 
-Read root [policy.toml](policy.toml), every selected module and its prerequisites
-before work. PROJECT remains the policy entry point; selection grants no authority.
+Use the [project reading route](PROJECT.md#stage-specific-guidance) to find
+applicable rules before each action.
 
-Read [PROJECT](PROJECT.md), the pinned [Agent Temper core](.agent-temper/METHOD.md),
+Read [PROJECT](PROJECT.md), the pinned [Agent Temper core](.agent-temper/METHOD.md#start-here),
 [README](README.md), [CONTRIBUTING](CONTRIBUTING.md), and the selected issue and its
 comments before work. Agent Temper is platform/tool independent; PROJECT records
 Bootweave's lasting local choices. Compatible stronger local contracts remain. Missing or conflicting required policy stops dependent work for
