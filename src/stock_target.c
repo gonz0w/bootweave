@@ -69,31 +69,42 @@ same(const struct stat *a, const struct stat *b)
 }
 
 static int
+raw_node(const struct stat *node)
+{
+    return S_ISCHR(node->st_mode) && !node->st_uid && !(node->st_mode & 0022);
+}
+
+static int
 disk_current(const struct bw_stock_target *t, struct stat *disk)
 {
     struct stat named;
 
+    /* Stock MAKEDEV can replace the name while the original vnode is held.
+     * Keep the original descriptor and require the new name to identify the
+     * same kernel device on the same installer filesystem. */
     return t->disk_fd >= 3 && !fstat(t->disk_fd, disk) &&
-        !lstat(RAW_TARGET, &named) && same(disk, &named) &&
-        S_ISCHR(disk->st_mode) && !disk->st_uid &&
-        !(disk->st_mode & 0022) && disk->st_rdev == named.st_rdev &&
-        disk->st_dev == t->disk_device && disk->st_ino == t->disk_inode;
+        raw_node(disk) && disk->st_dev == t->disk_device &&
+        disk->st_ino == t->disk_inode && disk->st_rdev == t->raw_device &&
+        !lstat(RAW_TARGET, &named) && raw_node(&named) &&
+        named.st_dev == t->disk_device && named.st_rdev == t->raw_device;
 }
 
 int
 bw_stock_target_open(struct bw_stock_target *t)
 {
-    struct stat disk;
+    struct stat disk, named;
 
     if (!t || t->owner || t->disk_fd != -1 || t->root_fd != -1 ||
         t->grant_attempted || t->close_attempted || !installer() || !single_disk())
         return -1;
     t->owner = getpid();
     t->disk_fd = open(RAW_TARGET, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (t->disk_fd < 3 || fstat(t->disk_fd, &disk))
+    if (t->disk_fd < 3 || fstat(t->disk_fd, &disk) ||
+        lstat(RAW_TARGET, &named) || !same(&disk, &named))
         return -1;
     t->disk_device = disk.st_dev;
     t->disk_inode = disk.st_ino;
+    t->raw_device = disk.st_rdev;
     return disk_current(t, &disk) ? 0 : -1;
 }
 

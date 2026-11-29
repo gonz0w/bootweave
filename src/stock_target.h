@@ -11,6 +11,7 @@ struct bw_stock_target {
     int root_fd;
     dev_t disk_device;
     ino_t disk_inode;
+    dev_t raw_device;
     int grant_attempted;
     int close_attempted;
 };

@@ -76,7 +76,12 @@ and setup diagnostics, with no shared secrets or implicit issuer/default policy.
 
 The scoped supervisor source targets BIOS OpenBSD 8.0 amd64 installer media
 with exactly one writable disk, `wd0`. It holds the raw target before starting
-the original stock `/install` child. During the post-install hook it can offer the
+the original stock `/install` child. The held raw node must match its name at
+acquisition. Stock `MAKEDEV` can recreate that name while the original descriptor
+is held. During setup the original descriptor must still identify the original
+vnode and kernel device. A new node at the fixed name must be a protected
+character device for the same kernel device on the same installer filesystem.
+During the post-install hook the supervisor can offer the
 matching mounted FFS root once on the original private setup channel. The
 supervisor clears the stock async option on that held mount and rechecks the
 mount before passing a descriptor. It keeps the session open through setup and
