@@ -2,8 +2,7 @@
 """Build-host stock site-set assembly. Not an installer or authenticity verdict.
 
 The admitted build owner supplies immutable, already-authenticated package
-bytes and exact expected digests. All outputs remain source/unqualified: the
-included install.site refuses. No native tool or package is ever executed here.
+bytes and exact expected digests. The generated hook requires the native supervisor. No native tool or package is ever executed here.
 """
 import hashlib
 import io
@@ -85,7 +84,7 @@ def site_set(packages, expected, authority, *, architecture, root_package, setup
     )
     bootstrap = TEMPLATE.read_bytes()
     if (bootstrap.count(b"@PACKAGES@") != 1 or any(bootstrap.count(key.encode()) != 1 for key in literals)
-            or not bootstrap.endswith(b"exit 77\n")):
+            or bootstrap.count(b"bw_bootstrap ;;") != 1):
         raise ValueError("changed source activation gate")
     arguments = " ".join("'/var/db/bootweave/packages/" + p["name"] + "'" for p in inventory)
     literals["@PACKAGES@"] = arguments

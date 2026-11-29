@@ -38,10 +38,8 @@ bw_setup_identity() {
     printf '%s\n' "$identity"
 }
 bw_setup() {
-    setup_path=@SETUP_PATH@
     setup_sha256=@SETUP_SHA256@
     setup_package=@SETUP_PACKAGE@
-    [ -n "$setup_path" ] || return 0 # Package-only installation.
     before=$(bw_setup_identity 7<&-) || return 1
     bw_env LANG=C TZ=UTC \
         "$setup_path" @SETUP_ARGUMENTS@ 3<&- >/dev/null 2>&1 || return 1
@@ -52,8 +50,6 @@ bw_target() {
         [ "$(/usr/bin/stat -f '%d:%i' /)" = "$target" ]
 }
 bw_bootstrap() (
-    exec 3</
-    # Keep the supervisor's setup channel available only to the reviewed entry.
     target=$(/usr/bin/stat -f '%d:%i' <&3 7<&-) && bw_target 7<&- || return 1
     bw_prepare 7<&- || { bw_log prepare failed 7<&-; return 1; }
     bw_log packages started 7<&- || return 1
@@ -65,5 +61,9 @@ bw_bootstrap() (
     bw_log setup completed 7<&-
 )
 
-# Target custody and first boot remain unqualified.
-exit 77
+setup_path=@SETUP_PATH@
+[ -n "$setup_path" ] && ( : <&3 && : <&7 ) 2>/dev/null || exit 77
+case $(/sbin/sysctl -n kern.version 3<&- 7<&-) in
+*"(RAMDISK_CD)"*) bw_bootstrap ;;
+*) exit 77 ;;
+esac

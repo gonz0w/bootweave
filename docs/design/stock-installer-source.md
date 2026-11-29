@@ -78,7 +78,9 @@ and setup diagnostics, with no shared secrets or implicit issuer/default policy.
 ### Pre-write stock supervisor
 
 The scoped supervisor source targets BIOS OpenBSD 8.0 amd64 installer media
-with exactly one writable disk, `wd0`. It holds the raw target before starting
+with exactly one writable disk, `wd0`. After console confirmation and kernel inventory checks it runs stock MAKEDEV
+in the ramdisk /dev for wd0 and cd1, then checks the inventory again. This
+restores nodes removed by the stock unattended-upgrade probe. It holds the raw target before starting
 the admitted ramdisk copy of the stock install script. The held raw node must match its name at
 acquisition. Stock `MAKEDEV` can recreate that name while the original descriptor
 is held. During setup the original descriptor must still identify the original
@@ -162,11 +164,15 @@ archive, checks their filesystem and pinned bytes, and retains the verified
 descriptors. A second request replaces the stock set-source menu. The
 supervisor holds the confirmed wd0a root, copies the three kernels and
 extracts base, its embedded etc archive, comp and man into that directory.
-It installs the publisher checksum list. Immediately before stock invokes
-the chrooted setup hook, the third request extracts the held site archive
-using the same root descriptor. The consumer grant becomes available only
-after these stages. The child waits for each matching reply and returns
-control to the supervisor when installation finishes. A failed extraction
+It installs the publisher checksum list. The third request replaces stock's
+post-install hook call. The supervisor extracts the signed site archive into
+the held root, rechecks that root and forks the setup child. The child enters
+the held directory with fchdir and chroot, retains it on descriptor 3 and
+executes /install.site with a separate private socket on descriptor 7.
+The stock child waits for the third reply throughout setup. The supervisor
+sends that reply only after the consumer requests the target, reports
+completion, receives its acknowledgement and the hook exits successfully.
+A failed extraction
 can leave a partial target and never authorizes a retry.
 
 The source-size check charges every added ramdisk script line and the site
@@ -177,9 +183,13 @@ still requires newly admitted media and an exact confirmed target.
 
 ## Refusal, failure and acceptance
 
-The public install.site entry **unconditionally exits77** before package setup.
-An explicitly launched supervisor can partition and populate a confirmed target
-before reaching this guard. A guarded install therefore leaves a partial disk.
+Commissioning requires a selected package entry, inherited root and channel,
+and the installer kernel. Standalone invocation and package-only media refuse
+before package installation. On the supervised path the hook compares its
+chroot with the inherited root before creating its one-attempt marker.
+Consumer package trust anchors, protected inputs, accounts and state
+directories must be provisioned by the admitted consumer profile or package.
+A failed setup or missing acknowledgement leaves a partial installation.
 The build assembler writes only its private output. The legacy planner/CLI
 retains its refusal. Authentic stock media/sets, separate native
 package and consumer trust, exact freshly confirmed target, private input delivery,
@@ -193,7 +203,7 @@ Proportional tests exercise deterministic assembly, exact inventory and package
 closure, malformed extension refusal, literal argv, package-only operation and an
 unrelated consumer. Interception replaces every effectful bootstrap function with
 shell builtins, exercising actual stop-on-failure sequencing without package/root
-operations; a normal-entry test verifies exit77. Shell syntax and ShellCheck cover
+operations; a standalone invocation checks refusal before effects. Shell syntax and ShellCheck cover
 the template and rendered example. C/header plus runtime-shell source remains
 charged to256KiB total and24KiB entry; component/runtime limits are unchanged.
 Full make verify remains held on genuine authentication-fixture effects; focused

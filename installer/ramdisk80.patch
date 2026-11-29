@@ -6,16 +6,19 @@
 +	local reply
 +	print -nu7 -- "$1" && read -ru7 reply && [[ $reply = "$1" ]] || exit 78
 +}
-@@ -2426,0 +2432 @@
+@@ -2427,6 +2432 @@
+-	if [[ -x /mnt/$MODE.site ]]; then
+-		if ! chroot /mnt /$MODE.site; then
+-			store_random
+-			err_exit "$MODE.site failed"
+-		fi
+-	fi
 +	bw_stage S
-@@ -2431,0 +2438,2 @@
-+	else
-+		exit 78
-@@ -2628 +2636 @@
+@@ -2628 +2628 @@
 -	install_sets
 +	bw_stage B
-@@ -2860,0 +2869 @@
+@@ -2860,0 +2861 @@
 +bw_stage M
-@@ -2949 +2958 @@
+@@ -2949 +2950 @@
 -install)	do_install;;
 +install)	do_install; exit;;

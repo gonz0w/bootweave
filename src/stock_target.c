@@ -89,15 +89,41 @@ disk_current(const struct bw_stock_target *t, struct stat *disk)
         named.st_dev == t->disk_device && named.st_rdev == t->raw_device;
 }
 
+static int
+ramdisk_command(const char *directory, char *const args[])
+{
+    char *const environment[] = {"PATH=/bin:/sbin:/usr/bin:/usr/sbin", "LC_ALL=C", NULL};
+    pid_t child = fork();
+
+    if (child == 0) {
+        closefrom(3);
+        if (chdir(directory))
+            _exit(78);
+        execve(args[0], args, environment);
+        _exit(78);
+    }
+    if (child < 0)
+        return -1;
+    int status;
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    return waited == child && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : -1;
+}
+
 int
 bw_stock_target_open(struct bw_stock_target *t)
 {
+    char *const nodes[] = {"/bin/sh", "MAKEDEV", "wd0", "cd1", NULL};
     struct stat disk, named;
 
     if (!t || t->owner || t->disk_fd != -1 || t->root_fd != -1 ||
         t->grant_attempted || t->close_attempted || !installer() || !single_disk())
         return -1;
     t->owner = getpid();
+    if (ramdisk_command("/dev", nodes) || !single_disk())
+        return -1;
     t->disk_fd = open(RAW_TARGET, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (t->disk_fd < 3 || fstat(t->disk_fd, &disk) ||
         lstat(RAW_TARGET, &named) || !same(&disk, &named))
@@ -131,31 +157,11 @@ root_current(const struct bw_stock_target *t, int *async)
     return 1;
 }
 
-static int
-clear_async(void)
-{
-    char *const args[] = {"/sbin/mount", "-u", "-o", "noasync", TARGET_ROOT, NULL};
-    char *const environment[] = {"PATH=/bin:/sbin:/usr/bin:/usr/sbin", "LC_ALL=C", NULL};
-    pid_t child = fork();
-
-    if (child == 0) {
-        closefrom(3);
-        execve(args[0], args, environment);
-        _exit(78);
-    }
-    if (child < 0)
-        return -1;
-    int status;
-    pid_t waited;
-    do {
-        waited = waitpid(child, &status, 0);
-    } while (waited < 0 && errno == EINTR);
-    return waited == child && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : -1;
-}
 
 int
 bw_stock_target_hold(struct bw_stock_target *t)
 {
+    char *const mount[] = {"/sbin/mount", "-u", "-o", "noasync", TARGET_ROOT, NULL};
     int async;
     if (!t || t->owner != getpid() || t->root_fd != -1 || t->close_attempted)
         return -1;
@@ -164,7 +170,7 @@ bw_stock_target_hold(struct bw_stock_target *t)
         warnx("installer grant target identity refused");
         return -1;
     }
-    if ((async && clear_async()) || !root_current(t, &async) || async) {
+    if ((async && ramdisk_command("/", mount)) || !root_current(t, &async) || async) {
         warnx("installer grant target mount readback refused");
         return -1;
     }

@@ -42,15 +42,69 @@ wait_install(pid_t child, int *status, int flags)
     return result == child ? 1 : result == 0 ? 0 : -1;
 }
 
+/* Stock stays blocked on S until the supervised setup has finished. */
+static int
+request(int fd, pid_t stock, pid_t setup, char expected)
+{
+    struct pollfd event = {.fd = fd, .events = POLLIN};
+    char byte;
+    int status, ready;
+
+    do {
+        if (wait_install(stock, &status, WNOHANG) != 0 ||
+            (setup > 0 && wait_install(setup, &status, WNOHANG) != 0))
+            return -1;
+        ready = poll(&event, 1, 200);
+    } while (ready == 0 || (ready < 0 && errno == EINTR));
+    return ready > 0 && (event.revents & POLLIN) &&
+        read(fd, &byte, 1) == 1 && byte == expected ? 0 : -1;
+}
+
+static void
+setup_child(int root, int channel)
+{
+    char *const args[] = {"/install.site", NULL};
+    char *const env[] = {"PATH=/bin:/sbin:/usr/bin:/usr/sbin", "LC_ALL=C", NULL};
+    if (fchdir(root) || chroot(".") || chdir("/") ||
+        (channel = fcntl(channel, F_DUPFD, 8)) < 0 || dup2(root, 3) < 0 ||
+        dup2(channel, SETUP_CHANNEL) < 0 || fcntl(3, F_SETFD, 0))
+        _exit(78);
+    for (int fd = 4; fd < SETUP_CHANNEL; fd++)
+        (void)close(fd);
+    closefrom(SETUP_CHANNEL + 1);
+    execve(args[0], args, env);
+    _exit(78);
+}
+
+static int
+commission(struct bw_stock_target *target, pid_t stock)
+{
+    int pair[2], status;
+    if (bw_stock_target_current(target) ||
+        socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair))
+        return -1;
+    pid_t setup = fork();
+    if (!setup)
+        setup_child(target->root_fd, pair[1]);
+    (void)close(pair[1]);
+    int ok = setup > 0 && !request(pair[0], stock, setup, 'G') &&
+        wait_install(stock, &status, WNOHANG) == 0 &&
+        !bw_stock_target_grant(target, pair[0]) &&
+        !request(pair[0], stock, setup, 'C') && !bw_stock_target_current(target) &&
+        wait_install(stock, &status, WNOHANG) == 0 &&
+        send(pair[0], "C", 1, MSG_DONTWAIT | MSG_NOSIGNAL) == 1;
+    int closed = !close(pair[0]);
+    if (setup <= 0 || wait_install(setup, &status, 0) != 1)
+        return -1;
+    return ok && closed && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : -1;
+}
+
 int
 main(int argc, char **argv)
 {
     struct bw_stock_target target = BW_STOCK_TARGET_INIT;
-    int pair[2], status = 0, granted = 0, completed = 0, waited = 0;
-    int media_result, channel_closed = 0;
-    const char *phases = "MBS";
-    char confirmation[32], request;
-    pid_t child = -1;
+    int pair[2], status, media_result, completed = 0;
+    char confirmation[32];
     (void)argv;
 
     if (argc != 1 || !isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) ||
@@ -60,77 +114,33 @@ main(int argc, char **argv)
     if (!fgets(confirmation, sizeof(confirmation), stdin) ||
         strcmp(confirmation, "install wd0\n"))
         return 78;
-    if (bw_stock_target_open(&target))
+    if (bw_stock_target_open(&target) ||
+        socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair))
         goto finish;
-    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair))
-        goto finish;
-    child = fork();
-    if (child == 0)
+    pid_t child = fork();
+    if (!child)
         install_child(pair[1]);
     (void)close(pair[1]);
-    if (child < 0) {
-        (void)close(pair[0]);
-        goto finish;
+    const char *phase = "MBS";
+    for (; child > 0 && *phase; phase++) {
+        if (request(pair[0], child, -1, *phase))
+            break;
+        int failed = *phase == 'M' ? bw_stock_media_open() :
+            *phase == 'B' ? bw_stock_sets(&target) :
+            (bw_stock_site(&target) || commission(&target, child));
+        char reply[] = {*phase, '\n'};
+        if (failed || wait_install(child, &status, WNOHANG) != 0 ||
+            send(pair[0], reply, sizeof(reply), MSG_DONTWAIT | MSG_NOSIGNAL) != sizeof(reply))
+            break;
     }
-
-    /* Keep the original child and target. A descendant holding the channel
-     * cannot issue a late request after the stock installer has retired. */
-    struct pollfd event = {.fd = pair[0], .events = POLLIN};
-    while ((waited = wait_install(child, &status, WNOHANG)) == 0) {
-        int ready = poll(&event, 1, 200);
-        if (!ready || (ready < 0 && errno == EINTR))
-            continue;
-        if (ready < 0 || !(event.revents & POLLIN) ||
-            read(pair[0], &request, sizeof(request)) != sizeof(request))
-            break;
-        waited = wait_install(child, &status, WNOHANG);
-        if (waited != 0)
-            break;
-        if (*phases) {
-            if (request != *phases)
-                break;
-            int failed = request == 'M' ? bw_stock_media_open() :
-                request == 'B' ? bw_stock_sets(&target) : bw_stock_site(&target);
-            char reply[] = {request, '\n'};
-            waited = wait_install(child, &status, WNOHANG);
-            if (waited != 0 || failed || send(pair[0], reply, sizeof(reply),
-                MSG_DONTWAIT | MSG_NOSIGNAL) != sizeof(reply))
-                break;
-            phases++;
-            continue;
-        }
-        if (!granted && request == 'G') {
-            if (bw_stock_target_grant(&target, pair[0]))
-                break;
-            granted = 1;
-            continue;
-        }
-        if (!granted || request != 'C' || bw_stock_target_current(&target))
-            break;
-        /* Setup waits for the reply before exiting so the original stock
-         * child stays live while we verify and acknowledge completion. */
-        waited = wait_install(child, &status, WNOHANG);
-        if (waited == 0)
-            completed = send(pair[0], &request, sizeof(request),
-                MSG_DONTWAIT | MSG_NOSIGNAL) == sizeof(request);
-        break;
-    }
-    channel_closed = !close(pair[0]);
-    if (waited == 0)
-        waited = wait_install(child, &status, 0);
-    if (!target.grant_attempted)
-        fputs("Bootweave did not receive a grant request from installer setup.\n", stderr);
-    else if (!granted)
-        fputs("Bootweave refused the installer target grant.\n", stderr);
-    else if (!completed)
-        fputs("Bootweave did not verify installer setup completion.\n", stderr);
+    int closed = !close(pair[0]);
+    completed = child > 0 && wait_install(child, &status, 0) == 1 &&
+        !*phase && closed && WIFEXITED(status) && !WEXITSTATUS(status);
+    if (!completed)
+        fputs("Bootweave installation or commissioning incomplete.\n", stderr);
 finish:
     media_result = bw_stock_media_close();
-    if (bw_stock_target_close(&target) || media_result)
-        return 78;
-    return completed && channel_closed && waited == 1 &&
-        WIFEXITED(status) && WEXITSTATUS(status) == 0
-        ? 0 : 78;
+    return bw_stock_target_close(&target) || media_result || !completed ? 78 : 0;
 }
 #else
 int main(void) { return 78; }

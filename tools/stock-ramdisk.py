@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL = "9e0244de4115a571aa91ea81c340f09d916f3467cda8d055033ec09bcc769d60"
-PATCHED = "04bd0966d62ec0f3ca0e5ad72accc9a4072bd1659aa513ea0e68f0de1a28539d"
+PATCHED = "35e2a5bcfcad22a0ab04f00b37b6daadb8144cfddbf44daadd657da2f287f14e"
 SETS = ("bsd", "bsd.mp", "bsd.rd", "base80.tgz", "comp80.tgz", "man80.tgz")
 
 

@@ -53,9 +53,8 @@ class StockSiteTests(unittest.TestCase):
                               for item in report["packages"]},
                              {name: (inputs[1][name], inputs[2][name]) for name in inputs[0]})
             script = archive.extractfile("install.site").read().decode()
-            self.assertTrue(script.endswith("exit 77\n"))
+            self.assertIn("setup_path=''\n", script)
             self.assertIn("/usr/sbin/pkg_add -I '/var/db/bootweave/packages/archive-indexer-1.0.tgz' '/var/db/bootweave/packages/libsample-1.0.tgz' 3<&-", script)
-            self.assertIn("Package-only installation.", script)
             self.assertNotIn("@PACKAGES@", script)
             self.assertNotIn("@CHECKSUMS@", script)
             for name, digest in inputs[1].items():
@@ -104,7 +103,7 @@ class StockSiteTests(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
             self.assertEqual(archive.extractfile("var/db/bootweave/packages/libsample-1.0.tgz").read(),
                              data["libsample-1.0.tgz"])
-            self.assertTrue(archive.extractfile("install.site").read().endswith(b"exit 77\n"))
+            self.assertIn(b"setup_path=''\n", archive.extractfile("install.site").read())
 
     def setup(self):
         return {"package": "archive-indexer-1.0.tgz",
@@ -183,11 +182,10 @@ class StockSiteTests(unittest.TestCase):
         # builtins. The real coordinator body runs; no package/OS/root function
         # can execute. This is not a provider or switch in the installed entry.
         source = stock.TEMPLATE.read_text()
-        self.assertTrue(source.endswith("exit 77\n"))
-        body = source[:-len("exit 77\n")] + '''
+        body = source.split("\nsetup_path=@SETUP_PATH@\n")[0] + '''
 fault=$1
 setup_seen=
-exec 7</dev/null
+exec 3</dev/null 7</dev/null
 setup_channel_closed() { ! ( : <&7 ) 2>/dev/null; }
 stat() {
     setup_channel_closed || return 90
@@ -218,7 +216,7 @@ bw_bootstrap
     def test_setup_channel_reaches_only_mock_entry(self):
         # Keep the real setup function, with the package inspection and entry
         # replaced by builtins. A read-only /dev/null stands in for the channel.
-        source = stock.TEMPLATE.read_text().removesuffix("exit 77\n")
+        source = stock.TEMPLATE.read_text().split("\nsetup_path=@SETUP_PATH@\n")[0]
         data, _, trust = self.inputs()
         for field, value in stock.setup_literals(self.setup(), data, trust).items():
             source = source.replace(field, value)
@@ -238,7 +236,7 @@ bw_setup
                                 capture_output=True, timeout=2, check=False)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
-    def test_installed_entry_cannot_activate(self):
+    def test_standalone_entry_refuses_without_inherited_root_and_channel(self):
         result = subprocess.run(["/bin/sh", str(stock.TEMPLATE)], capture_output=True,
                                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, timeout=2, check=False)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (77, b"", b""))
