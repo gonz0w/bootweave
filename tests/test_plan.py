@@ -19,6 +19,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 from plan_cases import BASE, encode, expected
+from sanitizer_fixture import sanitizer_flags
 
 
 class PlannerTests(unittest.TestCase):
@@ -351,11 +352,10 @@ class PlannerTests(unittest.TestCase):
     def test_sanitized_bounded_corpus(self):
         sanitized = self.directory / "sanitized-driver"
         sanitized_unit = self.directory / "sanitized-unit"
-        flags = self.flags + ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
+        flags = self.flags + sanitizer_flags()
         for entry, output in [("tests/plan_driver.c", sanitized),
                               ("tests/plan_unit.c", sanitized_unit)]:
-            subprocess.run(flags + self.core + [str(ROOT / entry), "-o", str(output)],
-                           check=True, capture_output=True)
+            subprocess.run(flags + self.core + [str(ROOT / entry), "-o", str(output)], check=True)
         environment = {**os.environ, "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
                        "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=0"}
         subprocess.run([sanitized_unit], env=environment, check=True,
