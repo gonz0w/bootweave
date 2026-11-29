@@ -88,15 +88,23 @@ During the post-install hook the supervisor can offer the
 matching mounted FFS root once on the original private setup channel. The
 supervisor clears the stock async option on that held mount and rechecks the
 mount before passing a descriptor. It keeps the session open through setup and
-checks the held root when setup acknowledges completion. It also observes the
-original install child's exit before reporting success. Normal installed kernels
-refuse target acquisition.
+checks the held root when setup reports completion. The consumer sends one
+completion byte only after its authorized writes, readback, sync and required
+resource retirement succeed. The consumer stays on the original private
+channel and waits for the supervisor to echo that byte before returning
+success. The supervisor checks that the same stock installer child is still
+running after the target recheck. It replies without blocking and requires
+successful channel closure, original-child exit zero and target release
+before reporting success. Missing or failed confirmation leaves the handoff
+incomplete. Normal installed kernels refuse target acquisition.
 
 This source needs an authenticated media entry and consumer handshake before
 use. The bootstrap keeps descriptor 7 closed for preparation, package
 installation, identity checks and logging. Only the reviewed setup may retain
-the grant channel. The receiver must
-establish live supervisor identity and compiler custody under its own contract.
+the grant channel. The receiver must establish live supervisor identity and
+compiler custody under its own contract before admitting writes. The supervisor
+reply confirms its target and child checks for completion. The consumer owns
+the write admission and durable state checks.
 Copying a descriptor or replaying the request byte cannot create that trust.
 
 ## Refusal, failure and acceptance

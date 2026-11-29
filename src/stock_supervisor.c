@@ -47,6 +47,7 @@ main(int argc, char **argv)
 {
     struct bw_stock_target target = BW_STOCK_TARGET_INIT;
     int pair[2], status = 0, granted = 0, completed = 0, waited = 0;
+    int channel_closed = 0;
     char confirmation[32], request;
     pid_t child = -1;
     (void)argv;
@@ -90,10 +91,17 @@ main(int argc, char **argv)
             granted = 1;
             continue;
         }
-        completed = granted && request == 'C' && !bw_stock_target_current(&target);
+        if (!granted || request != 'C' || bw_stock_target_current(&target))
+            break;
+        /* Setup waits for the reply before exiting so the original stock
+         * child stays live while we verify and acknowledge completion. */
+        waited = wait_install(child, &status, WNOHANG);
+        if (waited == 0)
+            completed = send(pair[0], &request, sizeof(request),
+                MSG_DONTWAIT | MSG_NOSIGNAL) == sizeof(request);
         break;
     }
-    (void)close(pair[0]);
+    channel_closed = !close(pair[0]);
     if (waited == 0)
         waited = wait_install(child, &status, 0);
     if (!target.grant_attempted)
@@ -105,7 +113,8 @@ main(int argc, char **argv)
 finish:
     if (bw_stock_target_close(&target))
         return 78;
-    return completed && waited == 1 && WIFEXITED(status) && WEXITSTATUS(status) == 0
+    return completed && channel_closed && waited == 1 &&
+        WIFEXITED(status) && WEXITSTATUS(status) == 0
         ? 0 : 78;
 }
 #else
