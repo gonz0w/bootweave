@@ -9,6 +9,7 @@
 #include <sys/sysctl.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
+#include <err.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -163,18 +164,29 @@ bw_stock_target_grant(struct bw_stock_target *t, int channel)
     t->grant_attempted = 1;
     if (channel < 3 || channel == t->disk_fd ||
         getpeername(channel, (struct sockaddr *)&peer, &size) ||
-        peer.ss_family != AF_UNIX || !installer())
+        peer.ss_family != AF_UNIX || !installer()) {
+        warnx("installer grant channel or environment refused");
         return -1;
+    }
     t->root_fd = open(TARGET_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (!root_current(t, &async) || (async && clear_async()) ||
-        !root_current(t, &async) || async)
+    if (!root_current(t, &async)) {
+        warnx("installer grant target identity refused");
         return -1;
+    }
+    if ((async && clear_async()) || !root_current(t, &async) || async) {
+        warnx("installer grant target mount readback refused");
+        return -1;
+    }
     struct cmsghdr *header = CMSG_FIRSTHDR(&message);
     header->cmsg_level = SOL_SOCKET;
     header->cmsg_type = SCM_RIGHTS;
     header->cmsg_len = CMSG_LEN(sizeof(t->root_fd));
     memcpy(CMSG_DATA(header), &t->root_fd, sizeof(t->root_fd));
-    return sendmsg(channel, &message, MSG_NOSIGNAL) == sizeof(kind) ? 0 : -1;
+    if (sendmsg(channel, &message, MSG_NOSIGNAL) != sizeof(kind)) {
+        warnx("installer grant delivery failed");
+        return -1;
+    }
+    return 0;
 }
 
 int

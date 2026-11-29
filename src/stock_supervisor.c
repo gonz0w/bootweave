@@ -84,7 +84,9 @@ main(int argc, char **argv)
         waited = wait_install(child, &status, WNOHANG);
         if (waited != 0)
             break;
-        if (!granted && request == 'G' && !bw_stock_target_grant(&target, pair[0])) {
+        if (!granted && request == 'G') {
+            if (bw_stock_target_grant(&target, pair[0]))
+                break;
             granted = 1;
             continue;
         }
@@ -94,6 +96,12 @@ main(int argc, char **argv)
     (void)close(pair[0]);
     if (waited == 0)
         waited = wait_install(child, &status, 0);
+    if (!target.grant_attempted)
+        fputs("Bootweave did not receive a grant request from installer setup.\n", stderr);
+    else if (!granted)
+        fputs("Bootweave refused the installer target grant.\n", stderr);
+    else if (!completed)
+        fputs("Bootweave did not verify installer setup completion.\n", stderr);
 finish:
     if (bw_stock_target_close(&target))
         return 78;
