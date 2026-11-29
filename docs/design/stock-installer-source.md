@@ -45,9 +45,10 @@ startup independently.
 
 The assembler renders deterministic `site80.tgz` bytes in build-host memory,
 containing exact packages, a closed report and `installer/stock/install.site`.
-Python is build-host tooling only. The bootstrap uses local-only pkg_add with
-normal signatures and a fixed cleared child environment. The installed package
-database must resolve the exact selected package and list the literal installed
+Python is build-host tooling only. The bootstrap checks every package against
+the digest embedded in the rendered script before running local-only pkg_add
+with normal signature verification and a fixed cleared child environment. The
+installed package database must resolve the exact selected package and list the literal installed
 setup path as one of its members. The optional setup entry must also be a regular
 non-symlink single-link root:wheel file, mode0500 or0555, with the admitted
 executable digest before its one attempted invocation. The bootstrap keeps a
@@ -56,8 +57,7 @@ setup. Neither child inherits it. The bootstrap compares the held descriptor and
 named root with the original identity before writes, before setup, and after
 setup exits. It also rechecks the executable's package membership, metadata,
 bytes and original device/inode pair after successful child exit.
-It receives only
-the selected arguments in a fixed environment. No shell interpreter, environment
+The setup receives only the selected arguments in a fixed environment. No shell interpreter, environment
 hook, eval, guessed role transition or suite-specific dispatch is supplied by
 Bootweave. A reviewed consumer may implement its own setup in that package entry;
 that executable and any interpreters/dependencies receive installation privileges

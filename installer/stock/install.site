@@ -16,6 +16,7 @@ bw_prepare() {
         /bin/mkdir /var/db/bootweave/bootstrap-attempt
 }
 bw_packages() {
+    printf '%s\n' @CHECKSUMS@ | /bin/sha256 -c 3<&- >/dev/null 2>&1 || return 1
     /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin \
         PKG_PATH=/var/db/bootweave/packages LANG=C LC_ALL=C \
         /usr/sbin/pkg_add -I @PACKAGES@ 3<&- >/dev/null 2>&1

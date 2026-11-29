@@ -76,14 +76,19 @@ def site_set(packages, expected, authority, *, architecture, root_package, setup
     if authority[root_package] != "consumer":
         raise ValueError("root package must use consumer trust")
     literals = setup_literals(setup, packages, authority)
+    literals["@CHECKSUMS@"] = " ".join(
+        shlex.quote("SHA256 (/var/db/bootweave/packages/" + item["name"] + ") = " + item["sha256"])
+        for item in inventory
+    )
     bootstrap = TEMPLATE.read_bytes()
     if (bootstrap.count(b"@PACKAGES@") != 1 or any(bootstrap.count(key.encode()) != 1 for key in literals)
             or not bootstrap.endswith(b"exit 77\n")):
         raise ValueError("changed source activation gate")
     arguments = " ".join("'/var/db/bootweave/packages/" + p["name"] + "'" for p in inventory)
-    bootstrap = bootstrap.replace(b"@PACKAGES@", arguments.encode("ascii"))
-    for key, value in literals.items():
-        bootstrap = bootstrap.replace(key.encode("ascii"), value.encode("ascii"))
+    literals["@PACKAGES@"] = arguments
+    replacements = {key.encode("ascii"): value.encode("ascii") for key, value in literals.items()}
+    fields = re.compile(b"|".join(map(re.escape, replacements)))
+    bootstrap = fields.sub(lambda field: replacements[field[0]], bootstrap)
     report = {"contract": "bootweave-stock-site-v1", "root_package": root_package,
               "setup": setup, "release": "8.0", "status": "source-unqualified",
               "packages": inventory, "package_bytes": sum(p["bytes"] for p in inventory),

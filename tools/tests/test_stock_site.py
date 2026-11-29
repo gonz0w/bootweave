@@ -49,6 +49,10 @@ class StockSiteTests(unittest.TestCase):
             self.assertIn("/usr/sbin/pkg_add -I '/var/db/bootweave/packages/archive-indexer-1.0.tgz' '/var/db/bootweave/packages/libsample-1.0.tgz' 3<&-", script)
             self.assertIn("Package-only installation.", script)
             self.assertNotIn("@PACKAGES@", script)
+            self.assertNotIn("@CHECKSUMS@", script)
+            for name, digest in inputs[1].items():
+                self.assertIn(f"'SHA256 (/var/db/bootweave/packages/{name}) = {digest}'", script)
+            self.assertLess(script.index("/bin/sha256 -c"), script.index("/usr/sbin/pkg_add -I"))
             self.assertNotIn("@SETUP_", script)
             self.assertEqual(archive.getmember("install.site").mode, 0o500)
             for name, data in inputs[0].items():
@@ -102,7 +106,7 @@ class StockSiteTests(unittest.TestCase):
     def test_unrelated_consumer_setup_is_digest_bound_and_literal(self):
         data, hashes, trust = self.inputs()
         setup = self.setup()
-        setup["arguments"] = ["$(id)", "a'b", ";echo", "`id`", "--prepare"]
+        setup["arguments"] = ["$(id)", "a'b", ";echo", "`id`", "--prepare", "@CHECKSUMS@"]
         blob, report = stock.site_set(data, hashes, trust, architecture="amd64",
                                      root_package=setup["package"], setup=setup)
         self.assertEqual(report["setup"], setup)
@@ -114,6 +118,7 @@ class StockSiteTests(unittest.TestCase):
                         script.index('/bin/sha256 -q "$setup_path"'))
         self.assertIn("0:0:500:1:*|0:0:555:1:*", script)
         self.assertNotIn("@SETUP_", script)
+        self.assertIn("--prepare @CHECKSUMS@ 3<&-", script)
         syntax = subprocess.run(["/bin/sh", "-n"], input=script, text=True,
                                 capture_output=True, timeout=2, check=False)
         self.assertEqual((syntax.returncode, syntax.stderr), (0, ""))
