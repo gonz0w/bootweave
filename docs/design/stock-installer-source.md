@@ -1,7 +1,7 @@
 # Generic stock installer/bootstrap source path
 
 Owner: #5/#96, existing PR94 batch. The adopted production path uses the stock
-OpenBSD installer and packages plus a small reviewed bootstrap. The2026-10-23
+OpenBSD installer and packages plus a small reviewed bootstrap. The 2026-10-23
 product-independence correction supersedes the earlier suite-name dispatcher.
 Bootweave is a third-party general-purpose installer, with no appliance repository
 or runtime dependency. Consumer-specific profiles, scripts, roles, commissioning,
@@ -79,13 +79,13 @@ and setup diagnostics, with no shared secrets or implicit issuer/default policy.
 
 The scoped supervisor source targets BIOS OpenBSD 8.0 amd64 installer media
 with exactly one writable disk, `wd0`. It holds the raw target before starting
-the original stock `/install` child. The held raw node must match its name at
+the admitted ramdisk copy of the stock install script. The held raw node must match its name at
 acquisition. Stock `MAKEDEV` can recreate that name while the original descriptor
 is held. During setup the original descriptor must still identify the original
 vnode and kernel device. A new node at the fixed name must be a protected
 character device for the same kernel device on the same installer filesystem.
-During the post-install hook the supervisor can offer the
-matching mounted FFS root once on the original private setup channel. The
+Before extracting sets, the supervisor holds the matching mounted FFS root.
+During the post-install hook it can offer that same descriptor once on the original private setup channel. The
 supervisor clears the stock async option on that held mount and rechecks the
 mount before passing a descriptor. It keeps the session open through setup and
 checks the held root when setup reports completion. The consumer sends one
@@ -134,19 +134,54 @@ manifest. Failed verification removes the staged tree. Run the four-argument
 check on the projected tree to verify it again and detect any extra file in
 the stock view.
 
-The stock installer expects its publisher checksum for each selected set. Its
-source directory therefore needs to expose only the stock view. The trusted
-ramdisk handoff must use the companion view separately and extract the
-authenticated site archive before stock calls `install.site`. The build tool
-only prepares the two verified inputs. Runtime selection and target custody
-still require qualification within the existing entry budget.
+### Ramdisk entry and prepared CD
+
+Run `tools/stock-ramdisk.py` with the mounted input, admitted companion key,
+key digest, manifest digest, original ramdisk `install.sub`, exact reviewed
+native supervisor binary, exact reviewed generic site archive, and a private
+absolute output parent. Use the **same** native build artifact that was signed.
+The assembler calls the staging verifier, compares both signed companion
+artifacts to the supplied build artifacts, and derives the seven file digests
+from the verified copies. It checks the complete stock script before applying
+the [8.0 amd64 delta](../../installer/ramdisk80.patch) and pins the result.
+It also extracts the publisher's signed checksum list for the installed system.
+
+The output contains two trees. Master `media/` as the read-only second CD.
+In a private copy of the authenticated stock ramdisk, install the contents of
+`ramdisk/bootweave/` as root with the staged modes and replace the stock
+`/install -> install.sub` link with the staged `/install` link. The stock
+console install choice now invokes the supervisor. The build owner must verify
+the resulting ramdisk, ordinary stock device nodes for wd0 and cd1, boot path,
+and immutable media attachments before use. Keep the build tools and trust
+inputs outside the CDs. The overlay describes the interactive install choice
+on the scoped offline machine. Other stock boot modes are outside this route.
+
+After stock's initial unmount, the child requests media admission. The
+supervisor mounts cd1c read-only, opens the six named stock files and the site
+archive, checks their filesystem and pinned bytes, and retains the verified
+descriptors. A second request replaces the stock set-source menu. The
+supervisor holds the confirmed wd0a root, copies the three kernels and
+extracts base, its embedded etc archive, comp and man into that directory.
+It installs the publisher checksum list. Immediately before stock invokes
+the chrooted setup hook, the third request extracts the held site archive
+using the same root descriptor. The consumer grant becomes available only
+after these stages. The child waits for each matching reply and returns
+control to the supervisor when installation finishes. A failed extraction
+can leave a partial target and never authorizes a retry.
+
+The source-size check charges every added ramdisk script line and the site
+bootstrap. It measures both the retained entry and the complete separately
+linked stock supervisor entry, including its media and target helpers, against
+24 KiB each. The whole-source limit remains 256 KiB. Live generic installation
+still requires newly admitted media and an exact confirmed target.
 
 ## Refusal, failure and acceptance
 
-The public install.site entry **unconditionally exits77** with no environment
-activation switch. The legacy planner/CLI refusal stays unchanged. No media/ISO,
-package, key, credential, disk, service, security setting or network effect is
-performed by these source tools. Authentic stock media/sets, separate native
+The public install.site entry **unconditionally exits77** before package setup.
+An explicitly launched supervisor can partition and populate a confirmed target
+before reaching this guard. A guarded install therefore leaves a partial disk.
+The build assembler writes only its private output. The legacy planner/CLI
+retains its refusal. Authentic stock media/sets, separate native
 package and consumer trust, exact freshly confirmed target, private input delivery,
 original-child/resource retirement and real install/boot/use/restart evidence remain
 mandatory. A one-attempt directory refuses repeats; it is not a crash-proof journal

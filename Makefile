@@ -12,7 +12,7 @@ build: openbsd bin/bootweave
 .PHONY: stock-supervisor
 stock-supervisor: openbsd
 	mkdir -p bin
-	$(CC) $(CFLAGS) -static -s src/stock_supervisor.c src/stock_target.c -o bin/stock-supervisor
+	$(CC) $(CFLAGS) -static -s src/stock_supervisor.c src/stock_target.c src/stock_media.c -o bin/stock-supervisor
 
 openbsd:
 	$(DEV_TOOL) openbsd
@@ -54,7 +54,7 @@ test:
 	$(DEV_TOOL) python -m unittest discover -s tools/tests -v
 
 test-stock:
-	$(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site tools.tests.test_stock_media -v
+	$(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site tools.tests.test_stock_media tools.tests.test_ramdisk_phase -v
 
 check-stock-metadata:
 	$(PORTABLE_PYTHON) -B -m unittest -v \

@@ -154,11 +154,28 @@ clear_async(void)
 }
 
 int
+bw_stock_target_hold(struct bw_stock_target *t)
+{
+    int async;
+    if (!t || t->owner != getpid() || t->root_fd != -1 || t->close_attempted)
+        return -1;
+    t->root_fd = open(TARGET_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (!root_current(t, &async)) {
+        warnx("installer grant target identity refused");
+        return -1;
+    }
+    if ((async && clear_async()) || !root_current(t, &async) || async) {
+        warnx("installer grant target mount readback refused");
+        return -1;
+    }
+    return 0;
+}
+
+int
 bw_stock_target_grant(struct bw_stock_target *t, int channel)
 {
     struct sockaddr_storage peer;
     socklen_t size = sizeof(peer);
-    int async;
     char kind = 'T';
     struct iovec data = {.iov_base = &kind, .iov_len = sizeof(kind)};
     union {
@@ -179,15 +196,8 @@ bw_stock_target_grant(struct bw_stock_target *t, int channel)
         warnx("installer grant channel or environment refused");
         return -1;
     }
-    t->root_fd = open(TARGET_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (!root_current(t, &async)) {
-        warnx("installer grant target identity refused");
+    if (bw_stock_target_current(t))
         return -1;
-    }
-    if ((async && clear_async()) || !root_current(t, &async) || async) {
-        warnx("installer grant target mount readback refused");
-        return -1;
-    }
     struct cmsghdr *header = CMSG_FIRSTHDR(&message);
     header->cmsg_level = SOL_SOCKET;
     header->cmsg_type = SCM_RIGHTS;
@@ -204,7 +214,7 @@ int
 bw_stock_target_current(const struct bw_stock_target *t)
 {
     int async;
-    return t && t->owner == getpid() && t->grant_attempted &&
+    return t && t->owner == getpid() && t->root_fd >= 3 &&
         !t->close_attempted && root_current(t, &async) && !async ? 0 : -1;
 }
 

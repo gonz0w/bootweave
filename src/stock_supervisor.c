@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-#include "stock_target.h"
+#include "stock_media.h"
 
 #if defined(__OpenBSD__) && defined(__amd64__)
 #include <sys/socket.h>
@@ -16,7 +16,7 @@
 static void
 install_child(int channel)
 {
-    char *const args[] = {"/install", NULL};
+    char *const args[] = {"/bootweave/install", NULL};
     char *const environment[] = {
         "PATH=/sbin:/bin:/usr/bin:/usr/sbin:/", "LC_ALL=C", "TERM=vt220",
         "VNAME=8.0", "VERSION=80", "ARCH=amd64", "OBSD=OpenBSD/amd64 8.0", NULL
@@ -47,7 +47,8 @@ main(int argc, char **argv)
 {
     struct bw_stock_target target = BW_STOCK_TARGET_INIT;
     int pair[2], status = 0, granted = 0, completed = 0, waited = 0;
-    int channel_closed = 0;
+    int media_result, channel_closed = 0;
+    const char *phases = "MBS";
     char confirmation[32], request;
     pid_t child = -1;
     (void)argv;
@@ -85,6 +86,19 @@ main(int argc, char **argv)
         waited = wait_install(child, &status, WNOHANG);
         if (waited != 0)
             break;
+        if (*phases) {
+            if (request != *phases)
+                break;
+            int failed = request == 'M' ? bw_stock_media_open() :
+                request == 'B' ? bw_stock_sets(&target) : bw_stock_site(&target);
+            char reply[] = {request, '\n'};
+            waited = wait_install(child, &status, WNOHANG);
+            if (waited != 0 || failed || send(pair[0], reply, sizeof(reply),
+                MSG_DONTWAIT | MSG_NOSIGNAL) != sizeof(reply))
+                break;
+            phases++;
+            continue;
+        }
         if (!granted && request == 'G') {
             if (bw_stock_target_grant(&target, pair[0]))
                 break;
@@ -111,7 +125,8 @@ main(int argc, char **argv)
     else if (!completed)
         fputs("Bootweave did not verify installer setup completion.\n", stderr);
 finish:
-    if (bw_stock_target_close(&target))
+    media_result = bw_stock_media_close();
+    if (bw_stock_target_close(&target) || media_result)
         return 78;
     return completed && channel_closed && waited == 1 &&
         WIFEXITED(status) && WEXITSTATUS(status) == 0

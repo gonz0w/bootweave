@@ -6,10 +6,10 @@ export PATH
 unset ENV BASH_ENV CDPATH TRUSTED_PKG_PATH PKG_CACHE DEBUG_PKG_CACHE
 umask 077
 
-bw_log() { /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin LC_ALL=C /usr/bin/logger -t bootweave "bootstrap:$1:$2"; }
+bw_env() { /usr/bin/env -i PATH="$PATH" LC_ALL=C "$@"; }
+bw_log() { bw_env /usr/bin/logger -t bootweave "bootstrap:$1:$2"; }
 bw_prepare() {
-    [ "$(/usr/bin/uname -s)" = OpenBSD ] &&
-        [ "$(/usr/bin/uname -r)" = 8.0 ] &&
+    [ "$(/usr/bin/uname -sr)" = "OpenBSD 8.0" ] &&
         [ "$(/usr/bin/id -u)" = 0 ] &&
         [ -d /var/db/bootweave/packages ] &&
         [ ! -L /var/db/bootweave/packages ] &&
@@ -17,12 +17,11 @@ bw_prepare() {
 }
 bw_packages() {
     printf '%s\n' @CHECKSUMS@ | /bin/sha256 -c 3<&- >/dev/null 2>&1 || return 1
-    /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin \
-        PKG_PATH=/var/db/bootweave/packages LANG=C LC_ALL=C \
+    bw_env PKG_PATH=/var/db/bootweave/packages LANG=C \
         /usr/sbin/pkg_add -I @PACKAGES@ 3<&- >/dev/null 2>&1
 }
 bw_info() (
-    cd /var/empty && /usr/bin/env -i PATH="$PATH" LC_ALL=C /usr/sbin/pkg_info "$@" 3<&- 2>/dev/null
+    cd /var/empty && bw_env /usr/sbin/pkg_info "$@" 3<&- 2>/dev/null
 )
 bw_setup_identity() {
     installed=$(bw_info -e "$setup_package") || return 1
@@ -44,7 +43,7 @@ bw_setup() {
     setup_package=@SETUP_PACKAGE@
     [ -n "$setup_path" ] || return 0 # Package-only installation.
     before=$(bw_setup_identity 7<&-) || return 1
-    /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin LANG=C LC_ALL=C TZ=UTC \
+    bw_env LANG=C TZ=UTC \
         "$setup_path" @SETUP_ARGUMENTS@ 3<&- >/dev/null 2>&1 || return 1
     after=$(bw_setup_identity 7<&-) && [ "$before" = "$after" ]
 }

@@ -1,0 +1,21 @@
+--- install.sub
++++ install
+@@ -3,0 +4,5 @@
++
++bw_stage() {
++	local reply
++	print -nu7 -- "$1" && read -ru7 reply && [[ $reply = "$1" ]] || exit 78
++}
+@@ -2426,0 +2432 @@
++	bw_stage S
+@@ -2431,0 +2438,2 @@
++	else
++		exit 78
+@@ -2628 +2636 @@
+-	install_sets
++	bw_stage B
+@@ -2860,0 +2869 @@
++bw_stage M
+@@ -2949 +2958 @@
+-install)	do_install;;
++install)	do_install; exit;;

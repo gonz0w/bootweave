@@ -20,6 +20,7 @@ struct bw_stock_target {
 
 /* Call after exact target confirmation and before launching the stock child. */
 int bw_stock_target_open(struct bw_stock_target *);
+int bw_stock_target_hold(struct bw_stock_target *);
 /* Call from the same owner during the stock post-install hook. The socket
  * belongs to the already authenticated original setup session. A descriptor
  * received elsewhere does not prove that session or establish authority. */

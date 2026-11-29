@@ -222,7 +222,7 @@ bw_bootstrap
         data, _, trust = self.inputs()
         for field, value in stock.setup_literals(self.setup(), data, trust).items():
             source = source.replace(field, value)
-        entry = "/usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin LANG=C LC_ALL=C TZ=UTC"
+        entry = "bw_env LANG=C TZ=UTC"
         self.assertEqual(source.count(entry), 1)
         source = source.replace(entry, "mock_entry")
         body = source + '''
@@ -246,7 +246,12 @@ bw_setup
     def test_runtime_source_still_fits_approved_review_envelope(self):
         c = sum(p.stat().st_size for p in (ROOT/"src").rglob("*") if p.suffix in (".c", ".h"))
         shell = sum(p.stat().st_size for p in (ROOT/"installer/stock").rglob("*") if p.is_file())
+        # Charge every Bootweave-added line of the stock OpenBSD ramdisk delta.
+        patch = (ROOT/"installer/ramdisk80.patch").read_bytes().splitlines(keepends=True)
+        shell += sum(len(line[1:]) for line in patch if line.startswith(b"+") and not line.startswith(b"+++ "))
         self.assertLessEqual(c + shell, 256*1024)
+        driver = ["stock_supervisor.c", "stock_target.c", "stock_target.h", "stock_media.c", "stock_media.h"]
+        self.assertLessEqual(sum((ROOT/"src"/n).stat().st_size for n in driver) + shell, 24*1024)
         entry = ["trusted_start.c", "trusted_start.h", "entry_platform.c", "entry_native.c",
                  "entry_openbsd.c", "entry_cli.c", "private_entry.h", "private_cli.h",
                  "private_limits.h", "private_start_material.h", "main.c", "install_entry.c",
