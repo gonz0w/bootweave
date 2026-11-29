@@ -25,13 +25,19 @@ bw_packages() {
         PKG_PATH=/var/db/bootweave/packages LANG=C LC_ALL=C \
         /usr/sbin/pkg_add -I @PACKAGES@ >/dev/null 2>&1
 }
+bw_info() (
+    cd /var/empty && /usr/bin/env -i PATH="$PATH" LC_ALL=C /usr/sbin/pkg_info "$@" 2>/dev/null
+)
 bw_setup() {
-    # Optional reviewed package-entry-v1, never an environment-selected hook.
-    # Admission of the installed target, parents and all executable dependencies
-    # remains mandatory; a path/digest is not that ownership or trust authority.
+    # Target custody and executable-closure checks must precede setup.
     setup_path=@SETUP_PATH@
     setup_sha256=@SETUP_SHA256@
+    setup_package=@SETUP_PACKAGE@
     [ -n "$setup_path" ] || return 0 # Package-only installation.
+    installed=$(bw_info -e "$setup_package") || return 1
+    [ "$installed" = "inst:$setup_package" ] || return 1
+    members=$(bw_info -qL "$setup_package") || return 1
+    printf '%s\n' "$members" | /usr/bin/grep -Fxq -- "$setup_path" || return 1
     [ -f "$setup_path" ] && [ ! -L "$setup_path" ] || return 1
     case "$(/usr/bin/stat -f '%u:%g:%Lp:%l' "$setup_path")" in
     0:0:500:1|0:0:555:1) ;;

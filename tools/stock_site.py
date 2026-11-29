@@ -28,7 +28,8 @@ def setup_literals(setup, packages, authority):
     must authorize the extension and its installation privileges separately.
     """
     if setup is None:
-        return {"@SETUP_PATH@": "''", "@SETUP_SHA256@": "''", "@SETUP_ARGUMENTS@": ""}
+        return {"@SETUP_PATH@": "''", "@SETUP_SHA256@": "''", "@SETUP_PACKAGE@": "''",
+                "@SETUP_ARGUMENTS@": ""}
     if not isinstance(setup, dict) or set(setup) != {"package", "path", "sha256", "arguments"}:
         raise ValueError("unknown or incomplete setup contract")
     package, path, digest, args = (setup[k] for k in ("package", "path", "sha256", "arguments"))
@@ -43,6 +44,7 @@ def setup_literals(setup, packages, authority):
             or any(not 0x21 <= ord(c) <= 0x7e for c in arg) for arg in args)):
         raise ValueError("setup arguments must be bounded printable tokens")
     return {"@SETUP_PATH@": shlex.quote(path), "@SETUP_SHA256@": shlex.quote(digest),
+            "@SETUP_PACKAGE@": shlex.quote(package.removesuffix(".tgz")),
             "@SETUP_ARGUMENTS@": " ".join(shlex.quote(arg) for arg in args)}
 
 

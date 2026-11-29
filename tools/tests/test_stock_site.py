@@ -109,6 +109,9 @@ class StockSiteTests(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
             script = archive.extractfile("install.site").read().decode()
         self.assertIn('/bin/sha256 -q "$setup_path"', script)
+        self.assertIn("setup_package=archive-indexer-1.0\n", script)
+        self.assertLess(script.index('bw_info -qL "$setup_package"'),
+                        script.index('/bin/sha256 -q "$setup_path"'))
         self.assertIn("0:0:500:1|0:0:555:1", script)
         self.assertNotIn("@SETUP_", script)
         syntax = subprocess.run(["/bin/sh", "-n"], input=script, text=True,
