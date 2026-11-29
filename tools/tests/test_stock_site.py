@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Synthetic package bytes only. No package, installer, signer or native runs."""
+import base64
 import hashlib
 import importlib.util
 import io
@@ -32,6 +33,24 @@ class StockSiteTests(unittest.TestCase):
                 "archive-indexer-1.0.tgz": package("archive-indexer-1.0", contents, members=members)}
         return data, {n: hashlib.sha256(v).hexdigest() for n, v in data.items()}, {
             "libsample-1.0.tgz": "openbsd", "archive-indexer-1.0.tgz": "consumer"}
+
+    def test_separately_pinned_consumer_public_key(self):
+        public = b"untrusted comment: fixture\n" + base64.b64encode(b"Ed" + bytes(40)) + b"\n"
+        pin = hashlib.sha256(public).hexdigest()
+        def render(name, raw, digest):
+            return stock.site_set(*self.inputs(), architecture="amd64", root_package="archive-indexer-1.0.tgz",
+                                  consumer_key=(name, raw, digest))
+        archive, report = render("sample-pkg.pub", public, pin)
+        self.assertEqual(report["consumer_key"]["sha256"], pin)
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as site:
+            key = site.getmember("etc/signify/sample-pkg.pub")
+            self.assertEqual((key.uid, key.gid, key.mode), (0, 0, 0o444))
+            self.assertEqual(site.extractfile(key).read(), public)
+        for name, raw, digest in (("openbsd-80-pkg.pub", public, pin), ("../key-pkg.pub", public, pin),
+                                  ("sample-pkg.pub", public, "0" * 64),
+                                  ("sample-pkg.pub", b"secret", hashlib.sha256(b"secret").hexdigest())):
+            with self.subTest(name=name, digest=digest), self.assertRaises(ValueError):
+                render(name, raw, digest)
 
     def test_measured_deterministic_stock_bootstrap(self):
         inputs = self.inputs()

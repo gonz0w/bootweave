@@ -4,6 +4,7 @@
 The admitted build owner supplies immutable, already-authenticated package
 bytes and exact expected digests. The generated hook requires the native supervisor. No native tool or package is ever executed here.
 """
+import base64
 import hashlib
 import io
 import json
@@ -47,7 +48,7 @@ def setup_literals(setup, packages, authority):
             "@SETUP_ARGUMENTS@": " ".join(shlex.quote(arg) for arg in args)}
 
 
-def site_set(packages, expected, authority, *, architecture, root_package, setup=None):
+def site_set(packages, expected, authority, *, architecture, root_package, setup=None, consumer_key=None):
     """Return deterministic site80.tgz bytes and measured supplied closure.
 
     expected and authority have exactly the package filenames as keys. These
@@ -71,6 +72,21 @@ def site_set(packages, expected, authority, *, architecture, root_package, setup
             raise ValueError("changed bytes or unknown trust domain")
         inventory.append({"name": name, "bytes": len(data), "sha256": digest,
                           "authority": authority[name]})
+    if consumer_key is not None:
+        # Only add a public package verification key separately bound by the
+        # operator. Never accept paths, trust-store overrides or secret keys.
+        signer_name, public, pin = consumer_key
+        if (not isinstance(signer_name, str) or
+                not re.fullmatch(r"[a-z][a-z0-9-]{0,48}-pkg\.pub", signer_name) or
+                signer_name.startswith("openbsd") or not isinstance(public, bytes) or
+                len(public) > 1024 or hashlib.sha256(public).hexdigest() != pin):
+            raise ValueError("invalid consumer package key or pin")
+        lines = public.splitlines()
+        if len(lines) != 2 or not lines[0].startswith(b"untrusted comment: "):
+            raise ValueError("invalid consumer public key")
+        raw_key = base64.b64decode(lines[1], validate=True)
+        if len(raw_key) != 42 or raw_key[:2] != b"Ed":
+            raise ValueError("invalid consumer public key")
     literals = setup_literals(setup, packages, authority)
     setup_entry = None
     if setup is not None:
@@ -98,6 +114,8 @@ def site_set(packages, expected, authority, *, architecture, root_package, setup
               "packing_list_closure": measured,
               "installed_unpacked_bytes": None, "stock_sets_bytes": None,
               "authenticity": "requires admitted site media, separate native package trust and reviewed setup authority"}
+    if consumer_key is not None:
+        report["consumer_key"] = {"name": signer_name, "sha256": pin}
     manifest = (json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n").encode()
     output = io.BytesIO()
     # Stable gzip header as well as stable tar metadata; no current host IDs,
@@ -115,6 +133,8 @@ def site_set(packages, expected, authority, *, architecture, root_package, setup
                 member.type, member.mode = tarfile.DIRTYPE, 0o755 if directory in ("var", "var/db") else 0o700
                 member.uid = member.gid = member.mtime = 0
                 tar.addfile(member)
+            if consumer_key is not None:
+                add("etc/signify/" + signer_name, public, 0o444)
             add("install.site", bootstrap, 0o500)
             add("var/db/bootweave/closure.json", manifest, 0o600)
             for name in sorted(packages):

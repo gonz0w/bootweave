@@ -213,3 +213,12 @@ Central boundary: [Suite-Standards5b5a36e](https://github.com/gonz0w/suite-stand
 Stock references: [install.site](https://man.openbsd.org/OpenBSD-8.0/install.site.5),
 [autoinstall](https://man.openbsd.org/OpenBSD-8.0/autoinstall.8),
 [pkg_add](https://man.openbsd.org/OpenBSD-8.0/pkg_add.1).
+
+For a fresh stock target, the site assembler accepts one optional
+`consumer_key=(filename, public_bytes, expected_sha256)`. The media owner
+must obtain the expected public-key digest independently and verify each
+consumer package signature with that key before assembling the site. The
+assembler places the pinned public file under `/etc/signify` for normal
+native package verification and records its digest in the closure. The
+consumer name cannot replace an OpenBSD key. Keep installation-specific
+secrets outside the generic site and package archives.
