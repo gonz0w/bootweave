@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Host-only authenticated inspection research; trusted test context, no CLI API."""
+"""OpenBSD authenticated inspection research; trusted test context, no CLI API."""
 import base64
+from contextlib import contextmanager
 from dataclasses import dataclass
 import errno
 import fcntl
@@ -19,8 +20,11 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-VERIFIER = ROOT / '.tools/signify-review/signify-osx-1.4/signify'
-VERIFIER_SHA256 = '4b9b2069c5e5acda9d35ca898ecd5afc050094170cf3c73fa7cf9eb615530946'
+VERIFIER = Path('/usr/bin/signify')
+# Supplied by the admitted OpenBSD test owner from its authenticated exact base
+# artifact, never computed from an arbitrary candidate and called publisher trust.
+# Missing/malformed identity fails _pin before any verifier invocation.
+VERIFIER_SHA256 = os.environ.get('BOOTWEAVE_NATIVE_SIGNIFY_SHA256')
 INPUT_CAP = 1048576
 RECORD_CAP = 2048
 OUTPUT_CAP = 4096
@@ -80,7 +84,6 @@ class _WaitState:
     lost: bool = False
     stop_attempted: bool = False
     rss: object = None
-    quiescent_after_permission_error: bool = False
     stop_errno: object = None
 
 
@@ -124,7 +127,8 @@ def _pin(executable, expected):
     fd = os.open(executable, flags)
     try:
         observed = os.fstat(fd)
-        if (not stat.S_ISREG(observed.st_mode) or observed.st_uid != os.getuid()
+        expected_uid = 0 if executable == VERIFIER else os.getuid()
+        if (not stat.S_ISREG(observed.st_mode) or observed.st_uid != expected_uid
                 or observed.st_mode & 0o022 or not observed.st_mode & 0o100
                 or not 0 < observed.st_size <= INPUT_CAP):
             raise Failure('tools')
@@ -174,11 +178,8 @@ def _limits():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_CPU, (CHILD_SECONDS, CHILD_SECONDS))
     resource.setrlimit(resource.RLIMIT_FSIZE, (1048576, 1048576))
-    # Darwin rejects these calls even in an unsandboxed owned process. wait4
-    # still enforces an observed-completion ceiling, not kernel containment.
-    if sys.platform != 'darwin':
-        resource.setrlimit(resource.RLIMIT_DATA, (CHILD_RSS_CAP, CHILD_RSS_CAP))
-        resource.setrlimit(resource.RLIMIT_RSS, (CHILD_RSS_CAP, CHILD_RSS_CAP))
+    resource.setrlimit(resource.RLIMIT_DATA, (CHILD_RSS_CAP, CHILD_RSS_CAP))
+    resource.setrlimit(resource.RLIMIT_RSS, (CHILD_RSS_CAP, CHILD_RSS_CAP))
     os.umask(0o077)
 
 
@@ -215,35 +216,9 @@ def _stop_owned_group(owner, deadline=None):
         pass
     except PermissionError as error:
         owner.wait.stop_errno = error.errno
-        # Darwin can report EPERM when only an exited leader remains. This is
-        # not a successful signal. While the unreaped born leader still reserves
-        # its identity, require a complete fresh observation with no live member.
-        # Unknown/live observations retain the original permission failure.
-        remaining = .25 if deadline is None else min(.25, deadline - time.monotonic())
-        if (sys.platform != 'darwin' or error.errno != errno.EPERM or remaining <= 0
-                or not _group_quiescent(owner.pid, remaining)):
-            raise
-        owner.wait.quiescent_after_permission_error = True
-
-
-def _group_quiescent(pgid, seconds):
-    try:
-        result = subprocess.run(['/bin/ps', '-axo', 'pid=,pgid=,stat='],
-                                env=ENVIRONMENT, close_fds=True, start_new_session=True,
-                                stdin=subprocess.DEVNULL, capture_output=True,
-                                timeout=seconds)
-        if result.returncode or result.stderr or not 0 < len(result.stdout) <= INPUT_CAP:
-            return False
-        rows = [line.split() for line in result.stdout.splitlines()]
-        if any(len(row) != 3 or not row[0].isdigit() or not row[1].isdigit()
-               or not row[2] for row in rows):
-            return False
-        leaders = [row for row in rows if int(row[0]) == pgid]
-        return (len(leaders) == 1 and int(leaders[0][1]) == pgid
-                and leaders[0][2].startswith(b'Z')
-                and all(row[2].startswith(b'Z') for row in rows if int(row[1]) == pgid))
-    except (OSError, subprocess.SubprocessError):
-        return False
+        # No observer repairs a refused signal. Keep the original failure and
+        # one-attempt latch; no ps, PID reconstruction or platform exception.
+        raise
 
 
 def _reap(owner):
@@ -267,7 +242,9 @@ def _reap(owner):
         owner.wait.lost = True
         raise Failure('cleanup')
     owner.process.returncode = os.waitstatus_to_exitcode(status)
-    rss = usage.ru_maxrss * (1 if sys.platform == 'darwin' else 1024)
+    if type(usage.ru_maxrss) is not int or usage.ru_maxrss <= 0:
+        raise Failure('resource')
+    rss = usage.ru_maxrss * 1024  # OpenBSD reports KiB, not Darwin bytes.
     owner.wait.rss = rss
     METRICS['child_peak_rss_bytes'] = max(METRICS['child_peak_rss_bytes'], rss)
     return rss
@@ -285,6 +262,8 @@ def _terminal_reap(owner, deadline):
 
 def _run(argv, data, directory, deadline, cancelled):
     """Trusted-only child supervision shared by the experiment and fixture tests."""
+    if not sys.platform.startswith('openbsd'):
+        raise Failure('tools')
     _check(deadline, cancelled)
     now = time.monotonic()
     terminal_deadline = min(deadline, now + CHILD_SECONDS)
@@ -398,20 +377,68 @@ def _postconditions(directory, public_key, signature):
             os.close(fd)
 
 
-def inspect_authenticated(source_fd, signature, context, inspector):
+def _validate_retained_directory(retained_directory):
+    if (not isinstance(retained_directory, Path) or not retained_directory.is_absolute()
+            or '..' in retained_directory.parts):
+        raise Failure('context')
+    try:
+        relative = retained_directory.relative_to(ROOT / '.tools')
+    except ValueError:
+        raise Failure('context') from None
+    if len(relative.parts) < 2:
+        raise Failure('context')
+    for ancestor in reversed((retained_directory.parent, *retained_directory.parent.parents)):
+        if not stat.S_ISDIR(ancestor.lstat().st_mode):
+            raise Failure('context')
+    parent = retained_directory.parent.lstat()
+    if parent.st_uid != os.getuid() or stat.S_IMODE(parent.st_mode) != 0o700:
+        raise Failure('context')
+    try:
+        retained_directory.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise Failure('context')
+
+
+@contextmanager
+def _workspace(retained_directory):
+    if retained_directory is None:
+        with tempfile.TemporaryDirectory(prefix='payload-auth-', dir=ROOT / '.tools') as owned:
+            yield Path(owned)
+        return
+    _validate_retained_directory(retained_directory)
+    retained_directory.mkdir(mode=0o700)  # Exclusive; no reuse or cleanup path.
+    before = retained_directory.lstat()
+    if (not stat.S_ISDIR(before.st_mode) or before.st_uid != os.getuid()
+            or stat.S_IMODE(before.st_mode) != 0o700):
+        raise Failure('cleanup')
+    try:
+        yield retained_directory
+    finally:
+        after = retained_directory.lstat()
+        if (not stat.S_ISDIR(after.st_mode) or after.st_dev != before.st_dev
+                or after.st_ino != before.st_ino or after.st_uid != before.st_uid
+                or after.st_gid != before.st_gid or after.st_mode != before.st_mode):
+            raise Failure('cleanup')
+
+
+def inspect_authenticated(source_fd, signature, context, inspector, *, retained_directory=None):
     """Called only by the trusted host harness; not a public/runtime interface."""
     verified = False
     handlers, cancelled = {}, [False]
     result = Result(False, False, 'context')
     deadline = time.monotonic() + WORKFLOW_SECONDS
     try:
-        if (sys.platform != 'darwin' or type(context) is not Context or type(inspector) is not Inspector
+        if (not sys.platform.startswith('openbsd') or type(context) is not Context or type(inspector) is not Inspector
                 or type(context.expected_length) is not int
                 or not 0 < context.expected_length <= INPUT_CAP
                 or not _digest(context.expected_sha256) or not _record(context.public_key, 42)):
             raise Failure('context')
         if not _record(signature, 74):
             raise Failure('signature')
+        if retained_directory is not None:
+            _validate_retained_directory(retained_directory)
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGPIPE):
             previous = signal.getsignal(sig)
             signal.signal(sig, signal.SIG_IGN if sig == signal.SIGPIPE
@@ -425,8 +452,7 @@ def inspect_authenticated(source_fd, signature, context, inspector):
             raise Failure('identity')
         # Only public-key/signature snapshots go to files. Payload bytes remain
         # in one retained immutable object used for both child input pipes.
-        with tempfile.TemporaryDirectory(prefix='payload-auth-', dir=ROOT / '.tools') as owned:
-            directory = Path(owned)
+        with _workspace(retained_directory) as directory:
             _write(directory, 'selected.pub', context.public_key)
             _write(directory, 'supplied.sig', signature)
             checked = _run((str(VERIFIER), '-V', '-q', '-p', 'selected.pub',
@@ -452,7 +478,7 @@ def inspect_authenticated(source_fd, signature, context, inspector):
         try:
             _check(deadline, cancelled)
             rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            if rss > 64 * 1024 * 1024:
+            if type(rss) is not int or not 0 < rss * 1024 <= 64 * 1024 * 1024:
                 raise Failure('resource')
         except Failure as failure:
             return Result(False, verified, failure.category)

@@ -45,6 +45,14 @@ and portable `make check lint secrets` retain their checkout-local tool paths.
 on OpenBSD. `make verify` runs the existing aggregate suite with the native adapter
 and requires the genuine authentication inputs.
 
+The OpenBSD research authentication tests consume the independently admitted
+public corpus at `.tools/auth-public`. Trusted test setup supplies its manifest
+digest as `BOOTWEAVE_AUTH_CORPUS_SEAL_SHA256` and the admitted base `signify`
+digest as `BOOTWEAVE_NATIVE_SIGNIFY_SHA256`. The corpus loader measures public
+inputs and refuses missing or mismatched bindings. Signature verification is
+a separate test effect. Corpus production and admission belong to the owning
+issue's reviewed native scope.
+
 Read Makefile and the owning issue for command effects. The full aggregate has
 genuine authentication fixture requirements; keys/signatures and native inputs
 need their existing authority. Do not provision a VM, create credentials, change
