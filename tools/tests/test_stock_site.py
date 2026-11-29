@@ -153,14 +153,17 @@ class StockSiteTests(unittest.TestCase):
         body = source[:-len("exit 77\n")] + '''
 fault=$1
 setup_seen=
+exec 7</dev/null
+setup_channel_closed() { ! ( : <&7 ) 2>/dev/null; }
 stat() {
+    setup_channel_closed || return 90
     if [ "$fault" = target ] && [ -n "$setup_seen" ]; then printf '42:52\\n';
     else printf '42:12\\n'; fi
 }
-bw_prepare() { printf 'prepare\\n'; if [ "$fault" = prepare ]; then return 1; fi; }
-bw_packages() { printf 'packages\\n'; if [ "$fault" = packages ]; then return 1; fi; }
-bw_setup() { setup_seen=1; printf 'setup\\n'; if [ "$fault" = setup ]; then return 1; fi; }
-bw_log() { printf 'log:%s:%s\\n' "$1" "$2"; }
+bw_prepare() { setup_channel_closed || return 90; printf 'prepare\\n'; if [ "$fault" = prepare ]; then return 1; fi; }
+bw_packages() { setup_channel_closed || return 90; printf 'packages\\n'; if [ "$fault" = packages ]; then return 1; fi; }
+bw_setup() { : <&7 || return 90; setup_seen=1; printf 'setup\\n'; if [ "$fault" = setup ]; then return 1; fi; }
+bw_log() { setup_channel_closed || return 90; printf 'log:%s:%s\\n' "$1" "$2"; }
 bw_bootstrap
 '''
         body = body.replace("/usr/bin/stat -f '%d:%i'", "stat")
@@ -177,6 +180,29 @@ bw_bootstrap
                                     env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
                                     text=True, capture_output=True, timeout=2, check=False)
             self.assertEqual((result.returncode, result.stdout, result.stderr), (code, output, ""))
+
+    def test_setup_channel_reaches_only_mock_entry(self):
+        # Keep the real setup function, with the package inspection and entry
+        # replaced by builtins. A read-only /dev/null stands in for the channel.
+        source = stock.TEMPLATE.read_text().removesuffix("exit 77\n")
+        data, _, trust = self.inputs()
+        for field, value in stock.setup_literals(self.setup(), data, trust).items():
+            source = source.replace(field, value)
+        entry = "/usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin LANG=C LC_ALL=C TZ=UTC"
+        self.assertEqual(source.count(entry), 1)
+        source = source.replace(entry, "mock_entry")
+        body = source + '''
+exec 7</dev/null
+bw_setup_identity() {
+    if ( : <&7 ) 2>/dev/null; then return 90; fi
+    printf 'same\\n'
+}
+mock_entry() { : <&7; }
+bw_setup
+'''
+        result = subprocess.run(["/bin/sh", "-s"], input=body, text=True,
+                                capture_output=True, timeout=2, check=False)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
     def test_installed_entry_cannot_activate(self):
         result = subprocess.run(["/bin/sh", str(stock.TEMPLATE)], capture_output=True,

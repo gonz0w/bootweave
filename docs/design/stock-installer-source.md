@@ -90,7 +90,9 @@ original install child's exit before reporting success. Normal installed kernels
 refuse target acquisition.
 
 This source needs an authenticated media entry and consumer handshake before
-use. Only the reviewed setup may retain the grant channel. The receiver must
+use. The bootstrap keeps descriptor 7 closed for preparation, package
+installation, identity checks and logging. Only the reviewed setup may retain
+the grant channel. The receiver must
 establish live supervisor identity and compiler custody under its own contract.
 Copying a descriptor or replaying the request byte cannot create that trust.
 

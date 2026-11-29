@@ -43,10 +43,10 @@ bw_setup() {
     setup_sha256=@SETUP_SHA256@
     setup_package=@SETUP_PACKAGE@
     [ -n "$setup_path" ] || return 0 # Package-only installation.
-    before=$(bw_setup_identity) || return 1
+    before=$(bw_setup_identity 7<&-) || return 1
     /usr/bin/env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin LANG=C LC_ALL=C TZ=UTC \
         "$setup_path" @SETUP_ARGUMENTS@ 3<&- >/dev/null 2>&1 || return 1
-    after=$(bw_setup_identity) && [ "$before" = "$after" ]
+    after=$(bw_setup_identity 7<&-) && [ "$before" = "$after" ]
 }
 bw_target() {
     [ "$(/usr/bin/stat -f '%d:%i' <&3)" = "$target" ] &&
@@ -54,15 +54,16 @@ bw_target() {
 }
 bw_bootstrap() (
     exec 3</
-    target=$(/usr/bin/stat -f '%d:%i' <&3) && bw_target || return 1
-    bw_prepare || { bw_log prepare failed; return 1; }
-    bw_log packages started || return 1
-    bw_packages || { bw_log packages failed; return 1; }
-    bw_target || return 1
-    bw_log setup started || return 1
-    bw_setup || { bw_log setup failed; return 1; }
-    bw_target || return 1
-    bw_log setup completed
+    # Keep the supervisor's setup channel available only to the reviewed entry.
+    target=$(/usr/bin/stat -f '%d:%i' <&3 7<&-) && bw_target 7<&- || return 1
+    bw_prepare 7<&- || { bw_log prepare failed 7<&-; return 1; }
+    bw_log packages started 7<&- || return 1
+    bw_packages 7<&- || { bw_log packages failed 7<&-; return 1; }
+    bw_target 7<&- || return 1
+    bw_log setup started 7<&- || return 1
+    bw_setup || { bw_log setup failed 7<&-; return 1; }
+    bw_target 7<&- || return 1
+    bw_log setup completed 7<&-
 )
 
 # Target custody and first boot remain unqualified.
