@@ -61,6 +61,8 @@ acceptance. Consumer configuration and runtime remain in each consumer's repo.
 Agent Temper defines the general development method. The OpenBSD target and
 check-environment rules below are Bootweave's own choices, not framework defaults.
 
+Developer output follows the [bounded storage policy](docs/engineering/storage-retention.md).
+
 Read [development prerequisites](docs/engineering/development.md) before running
 commands. Installer execution, builds, behavior tests and cross-build checks
 require an authorized OpenBSD environment. Source inspection and editing can use

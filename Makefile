@@ -11,6 +11,7 @@ build: openbsd bin/bootweave
 
 .PHONY: stock-supervisor
 stock-supervisor: openbsd
+	$(DEV_TOOL) python tools/storage-preflight.py
 	mkdir -p bin
 	$(CC) $(CFLAGS) -static -s src/stock_supervisor.c src/stock_target.c src/stock_media.c -o bin/stock-supervisor
 
@@ -24,6 +25,7 @@ test test-stock test-ui test-storage test-handoff test-payload test-plan test-sa
 
 bin/bootweave: $(PLAN_SOURCES) src/plan.h src/private_cli.h
 	$(DEV_TOOL) openbsd
+	$(DEV_TOOL) python tools/storage-preflight.py
 	mkdir -p bin
 	$(CC) $(CFLAGS) -Isrc $(PLAN_SOURCES) -o $@
 
@@ -35,6 +37,7 @@ test-sanitizer-ubsan:
 
 test-sanitizer-asan:
 	@test "$$(/usr/bin/uname -s)" = Darwin || { echo 'Use the admitted Darwin ASan guest' >&2; exit 77; }
+	$(PORTABLE_PYTHON) -B tools/storage-preflight.py
 	cd tests && BOOTWEAVE_SANITIZER_LANE=asan python3.14 -B -m unittest $(SANITIZER_TESTS) -v
 
 tools:
@@ -85,3 +88,7 @@ secrets:
 verify: native-tools check lint test test-ui test-storage test-handoff test-payload test-plan secrets
 
 verify-stock: native-tools check lint stock-supervisor test-stock secrets
+
+.PHONY: storage-preflight
+storage-preflight:
+	$(PORTABLE_PYTHON) -B tools/storage-preflight.py

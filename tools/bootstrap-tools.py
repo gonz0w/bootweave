@@ -6,11 +6,13 @@ import io
 import json
 import platform
 import subprocess
+import sys
 import tarfile
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+subprocess.run([sys.executable, "-B", str(ROOT / "tools/storage-preflight.py")], check=True)
 if platform.python_version() != (ROOT / ".python-version").read_text().strip():
     raise SystemExit("Python does not match .python-version; use the pinned development interpreter")
 pins = json.loads((ROOT / "tools/pins.json").read_text())
@@ -29,6 +31,8 @@ for name, pin in pins.items():
     if binary.exists() and marker.exists() and pinfile.exists():
         if marker.read_text().strip() == hashlib.sha256(binary.read_bytes()).hexdigest() and pinfile.read_text().strip() == artifact["sha256"]:
             continue
+    if any(path.is_symlink() for path in (binary, marker, pinfile)):
+        raise SystemExit(f"Cannot replace linked {name} cache files; use a budgeted cache directory")
     print(f"Downloading {name} {pin['version']} for {target}", flush=True)
     request = urllib.request.Request(artifact["url"], headers={"User-Agent": "bootweave-foundation-bootstrap"})
     with urllib.request.urlopen(request, timeout=60) as response:

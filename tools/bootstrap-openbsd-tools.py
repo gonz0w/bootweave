@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import stat
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV = {"PATH": "/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin", "LANG": "C", "LC_ALL": "C"}
@@ -38,6 +39,7 @@ def main():
     scratch = ROOT / ".tools"
     if scratch.is_symlink():
         raise SystemExit("Test workspace cannot be a symlink")
+    subprocess.run([sys.executable, "-B", str(ROOT / "tools/storage-preflight.py")], check=True)
     scratch.mkdir(mode=0o700, exist_ok=True)
     item = scratch.stat()
     if not stat.S_ISDIR(item.st_mode) or item.st_uid != os.getuid() or stat.S_IMODE(item.st_mode) != 0o700:
