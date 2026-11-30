@@ -20,7 +20,12 @@ def preflight(root):
     try:
         roots = []
         filesystems = []
-        for output in (root / '.tools', root / 'bin'):
+        cache = root / '.tools'
+        outputs = [cache, root / 'bin']
+        # Host bootstrap writes into these caches even if they are redirected.
+        # Ordinary children are already measured by the recursive allocation walk.
+        outputs.extend(path for path in (cache / 'bin', cache / 'venv') if path.is_symlink())
+        for output in outputs:
             try:
                 output.lstat()
             except FileNotFoundError:

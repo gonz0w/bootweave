@@ -10,6 +10,8 @@ import stat
 import subprocess
 import sys
 
+# Bootweave also excludes generated archives from the source repository.
+ARCHIVE_SUFFIXES = ('.tar', '.tgz', '.tbz', '.tbz2', '.txz', '.tzst', '.zip', '.7z', '.gz', '.bz2', '.xz', '.zst')
 DISK_SUFFIXES = ('.qcow', '.qcow2', '.vmdk', '.vdi', '.vhd', '.vhdx', '.raw', '.img', '.iso')
 
 
@@ -54,6 +56,8 @@ def blob_problem(name, size, maximum, allowed):
         return None
     if name.lower().endswith(DISK_SUFFIXES):
         return f'{name!r}: generated disk/media extension requires a recorded asset exception'
+    if name.lower().endswith(ARCHIVE_SUFFIXES):
+        return f'{name!r}: generated archive extension requires a recorded asset exception'
     if size > maximum:
         return f'{name!r}: {size} bytes exceeds {maximum}-byte Git blob limit'
     return None

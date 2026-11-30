@@ -30,6 +30,12 @@ class StorageGuardTests(unittest.TestCase):
     def test_disk_artifact_rejected(self):
         self.assertTrue(self.guard.blob_problem('out/test.qcow2', 1, 1024, set()))
 
+    def test_small_generated_archives_require_an_exact_exception(self):
+        for filename in ('evidence.tar', 'state.tar.gz', 'pkg.TGZ', 'run.zip', 'input.tar.xz'):
+            with self.subTest(filename=filename):
+                self.assertTrue(self.guard.blob_problem(filename, 1, 1024, set()))
+                self.assertIsNone(self.guard.blob_problem(filename, 1, 1024, {filename}))
+
     def test_large_blob_rejected(self):
         self.assertTrue(self.guard.blob_problem('out/evidence.tar.gz', 1025, 1024, set()))
 

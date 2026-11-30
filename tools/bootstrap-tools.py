@@ -31,6 +31,8 @@ for name, pin in pins.items():
     if binary.exists() and marker.exists() and pinfile.exists():
         if marker.read_text().strip() == hashlib.sha256(binary.read_bytes()).hexdigest() and pinfile.read_text().strip() == artifact["sha256"]:
             continue
+    if any(path.is_symlink() for path in (binary, marker, pinfile)):
+        raise SystemExit(f"Cannot replace linked {name} cache files; use a budgeted cache directory")
     print(f"Downloading {name} {pin['version']} for {target}", flush=True)
     request = urllib.request.Request(artifact["url"], headers={"User-Agent": "bootweave-foundation-bootstrap"})
     with urllib.request.urlopen(request, timeout=60) as response:

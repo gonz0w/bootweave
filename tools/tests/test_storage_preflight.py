@@ -2,6 +2,9 @@
 """Portable metadata/limit checks; no product build, VM or retained output."""
 import importlib.util
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -55,6 +58,43 @@ class StoragePreflightTests(unittest.TestCase):
             root = Path(td)
             (root / 'bin').symlink_to(root / 'missing')
             self.assertEqual(self.tool.preflight(root), 2)
+
+    def test_nested_cache_links_are_counted_once(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            root = base / 'work'
+            cache = root / '.tools'
+            cache.mkdir(parents=True)
+            external = base / 'shared'
+            external.mkdir()
+            (external / 'allocated').write_bytes(b'x' * 8192)
+            for name in ('bin', 'venv'):
+                (cache / name).symlink_to(external, target_is_directory=True)
+            expected = self.tool.guard.allocated_bytes([cache, external])
+            with patch.object(self.tool.guard, 'check_capacity', return_value=[]) as capacity:
+                self.assertEqual(self.tool.preflight(root), 0)
+            self.assertEqual(capacity.call_args.args[0], expected)
+
+    def test_bad_index_stops_before_content_walk(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tools = root / 'tools'
+            tools.mkdir()
+            for filename in ('check-repo.py', 'storage_guard.py'):
+                shutil.copyfile(TOOLS / filename, tools / filename)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            (root / 'staged.img').touch()
+            subprocess.run(['git', 'add', 'staged.img'], cwd=root, check=True)
+            # Make any attempted content walk observable, regardless of file order.
+            probe = ("from pathlib import Path\nfrom unittest.mock import patch\n"
+                     "import runpy, sys\n"
+                     "with patch.object(Path, 'rglob', side_effect=AssertionError('content walk')):\n"
+                     "    runpy.run_path(sys.argv[1], run_name='__main__')\n")
+            result = subprocess.run([sys.executable, '-B', '-c', probe, str(tools / 'check-repo.py')],
+                                    cwd=root, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('staged.img', result.stderr)
+            self.assertNotIn('AssertionError: content walk', result.stderr)
 
     def test_direct_bootstrap_and_source_check_are_wired(self):
         self.assertIn('storage-preflight.py', (TOOLS / 'bootstrap-tools.py').read_text())

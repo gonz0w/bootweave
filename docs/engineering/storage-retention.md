@@ -2,13 +2,15 @@
 
 This tooling adoption is separate from the pinned method bundle. The optional
 read-only guard comes from Agent Temper revision
-`1c9e9fb7e5e1152691dbc669d5f7222a7c0c377d` under BSD-3-Clause.
+`1c9e9fb7e5e1152691dbc669d5f7222a7c0c377d` under BSD-3-Clause. Bootweave adds generated archive suffixes to the staged-file policy.
 
 ## Allocation gates
 
 `make storage-preflight` accounts for allocated blocks in the resolved `.tools`
-and `bin` directories, including external cache targets. For an absent output
-directory it measures the parent filesystem without creating the directory. Ordinary developer
+and `bin` directories. It includes the resolved targets of linked bootstrap
+caches at `.tools/bin` and `.tools/venv`, counting shared files once. For an
+absent output directory it measures the parent filesystem without creating it.
+Ordinary developer
 output has a 20 GB budget and a 2 GB additional peak allowance. Remaining free
 space must exceed 10% of filesystem capacity, capped at 200 GB. This retains a
 200 GB reserve on a 2 TB workstation without requiring a small guest to have more
@@ -17,7 +19,7 @@ and tool bootstrap use this gate before allocation. Different filesystems requir
 separate reviewed budgets rather than a misleading combined free-space figure.
 
 The normal source check invokes the staged Git guard before other checks. It
-rejects new or changed blobs over 10 MiB and common disk-image extensions. Existing
+rejects new or changed blobs over 10 MiB and files with common disk-image or archive extensions. Existing
 unchanged history is not rewritten or purged. Real source-asset exceptions need
 an exact path and reviewed justification; ignored files are not automatically safe.
 
