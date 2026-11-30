@@ -16,6 +16,26 @@ remain OpenBSD-only under the October 23 decision in #5/#96. Historical Mac/Linu
 LAB results remain historical. A product target does not automatically determine
 the host for source-only checks. No VM or native authority follows from adoption.
 
+## First stock installer delivery
+
+For the first OpenBSD 8.0 amd64 BIOS installer, the owner's
+[delivery decision in #96](https://github.com/gonz0w/bootweave/issues/96)
+selects `make verify-stock` on the candidate. It checks source, lint and
+secrets, builds the shipped supervisor and runs the focused stock installer tests.
+Verify contributor signatures and DCO, and obtain separate candidate review.
+
+Acceptance also requires authenticated OS media and consumer packages, a freshly
+confirmed disk, a real stock install and package-owned setup, a cold boot without
+media, a useful consumer smoke check and a restart with configuration preserved.
+Record the OS and setup outcomes separately, including a partial failure and
+recovery instructions. Follow [development](../engineering/development.md).
+
+The historical full research aggregate and supplemental sanitizer campaign for
+this delivery are deferred to [#123](https://github.com/gonz0w/bootweave/issues/123).
+The paired OpenBSD UBSan and Darwin ASan selectors retain all nine instrumented
+suites, including `InstallerTests`. Report a full `make verify` pass only for
+the candidate on which it ran successfully.
+
 ## Portable checks and target verification
 
 On 2026-10-31, Cam approved the lasting host-policy replacement in
@@ -58,10 +78,10 @@ previous blanket OpenBSD/full-suite gate only for this adoption. Full `make veri
 and native installer tests are not applicable to its unchanged executable source;
 record them as not run, never as passed. No hook/signing bypass is needed or allowed.
 
-Behavior, tool, test, hook, build or dependency changes still require the relevant
-OpenBSD checks and full `make verify` on the exact candidate. The held OpenBSD tool
-adaptation and genuine authentication prerequisites remain with their owning work;
-this adoption neither imports nor qualifies them. Follow
+Outside the first stock installer delivery, behavior, tool, test, hook, build or
+dependency changes require the relevant OpenBSD checks and full `make verify`
+on the exact candidate. Authentication prerequisites follow the selected tests.
+See
 [development](../engineering/development.md). Never substitute fake crypto
 positives, skip required assertions or call source review an executed check.
 

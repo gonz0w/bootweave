@@ -34,7 +34,7 @@
 #ifndef TEST_REAL_PLATFORM
 #undef bw_sv_parent_boundary
 #endif
-#include <CommonCrypto/CommonDigest.h>
+#include "fixture_sha256.h"
 
 static struct bw_auth_snapshot ar_snapshot;
 static struct bw_verifier_material ar_material, ar_invalid_material;
@@ -257,7 +257,7 @@ bw_policy_sha256(const unsigned char *bytes, size_t length, unsigned char digest
         if (bytes != ar_snapshot.definition || length != ar_snapshot.definition_length) ar_span_identity = 0;
     } else if (bytes != ar_snapshot.payload || length != ar_snapshot.payload_length) ar_span_identity = 0;
     if (ar_hash_calls == ar_hash_fail) { memset(digest, 0x5a, 32); return 0; }
-    return length <= BW_AUTH_PAYLOAD_MAX && CC_SHA256(bytes, (CC_LONG)length, digest) == digest;
+    return length <= BW_AUTH_PAYLOAD_MAX && fixture_sha256(bytes, length, digest) == digest;
 }
 
 int
@@ -607,12 +607,12 @@ main(int argc, char **argv)
     memcpy(&before_material, &ar_material, sizeof(before_material));
     memcpy(&before_invalid, &ar_invalid_material, sizeof(before_invalid));
     memcpy(&before_observation, &ar_observation, sizeof(before_observation));
-    if (CC_SHA256(&ar_snapshot, (CC_LONG)sizeof(ar_snapshot), snapshot_before) != snapshot_before) return 94;
+    if (fixture_sha256(&ar_snapshot, sizeof(ar_snapshot), snapshot_before) != snapshot_before) return 94;
     ar_in_call = 1;
     result = ar_output ? bw_authenticated_output(m, snapshot, out) :
         bw_authenticated_review(m, snapshot, text, capacity, out);
     ar_in_call = 0; active = 0;
-    if (CC_SHA256(&ar_snapshot, (CC_LONG)sizeof(ar_snapshot), snapshot_after) != snapshot_after) return 94;
+    if (fixture_sha256(&ar_snapshot, sizeof(ar_snapshot), snapshot_after) != snapshot_after) return 94;
     immutable = !memcmp(snapshot_before, snapshot_after, 32);
     material_state = ar_material.state;
     if (result == BW_AUTH_NOT_TAKEN) {
@@ -633,7 +633,7 @@ main(int argc, char **argv)
         prior_calls[6] = ar_early_boundaries; prior_calls[7] = ar_signature_boundaries;
         prior_calls[8] = ar_sink_fcntl; prior_calls[9] = ar_sink_fstat;
         prior_calls[10] = ar_sink_isatty; prior_calls[11] = ar_write_calls;
-        if (CC_SHA256(ar_text, (CC_LONG)sizeof(ar_text), saved_text) != saved_text) return 94;
+        if (fixture_sha256(ar_text, sizeof(ar_text), saved_text) != saved_text) return 94;
         opened = open("/dev/null", O_RDONLY);
         if (opened < 0) return 94;
         ar_in_call = 1;
@@ -647,7 +647,7 @@ main(int argc, char **argv)
         current_calls[6] = ar_early_boundaries; current_calls[7] = ar_signature_boundaries;
         current_calls[8] = ar_sink_fcntl; current_calls[9] = ar_sink_fstat;
         current_calls[10] = ar_sink_isatty; current_calls[11] = ar_write_calls;
-        if (CC_SHA256(ar_text, (CC_LONG)sizeof(ar_text), repeated_text) != repeated_text) return 94;
+        if (fixture_sha256(ar_text, sizeof(ar_text), repeated_text) != repeated_text) return 94;
         reuse_ok = reuse_ok && !memcmp(&saved_material, &ar_material, sizeof(ar_material)) &&
             !memcmp(&saved_observation, &ar_observation, sizeof(ar_observation)) &&
             !memcmp(saved_text, repeated_text, 32) && !memcmp(prior_calls, current_calls, sizeof(prior_calls)) &&

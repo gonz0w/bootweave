@@ -7,6 +7,7 @@ import select
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import termios
 import time
@@ -95,6 +96,15 @@ class PlainUITests(unittest.TestCase):
         self.assertIn(marker, data)
         return data
 
+    @staticmethod
+    def restore_tty(slave, original):
+        termios.tcsetattr(slave, termios.TCSANOW, original)
+        termios.tcflush(slave, termios.TCIFLUSH)
+        if sys.platform.startswith("openbsd"):
+            # Drain the kernel's pending-input state before reapplying the snapshot.
+            fcntl.ioctl(slave, termios.FIONREAD, struct.pack("i", 0))
+            termios.tcsetattr(slave, termios.TCSANOW, original)
+
     def tty_case(self, rows, cols, action):
         master, slave = os.openpty()
         original = termios.tcgetattr(slave)
@@ -109,8 +119,7 @@ class PlainUITests(unittest.TestCase):
             if p.returncode == -signal.SIGKILL:
                 self.assertNotEqual(termios.tcgetattr(slave), original)
                 # Forced death cannot restore: owned supervisor does so explicitly.
-                termios.tcsetattr(slave, termios.TCSANOW, original)
-                termios.tcflush(slave, termios.TCIFLUSH)
+                self.restore_tty(slave, original)
             self.assertEqual(termios.tcgetattr(slave), original)
             self.assertNotIn(b"\x1b", output)
             return p.returncode, output
@@ -118,8 +127,7 @@ class PlainUITests(unittest.TestCase):
             if p.poll() is None:
                 p.kill()
                 p.wait()
-            termios.tcsetattr(slave, termios.TCSANOW, original)
-            termios.tcflush(slave, termios.TCIFLUSH)
+            self.restore_tty(slave, original)
             p.stdout.close()
             os.close(master)
             os.close(slave)

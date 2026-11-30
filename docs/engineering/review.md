@@ -26,7 +26,9 @@ Conventional Commit PR title, command/tool versions and results. Verify every co
 against deliberately trusted signing keys and run tools/check-dco.py BASE_SHA
 HEAD_SHA. DCO checks are not signature verification. Run the required checks for
 the change on the clean identified candidate: the recorded documentation gate for
-#95/#102, otherwise the applicable focused checks and full `make verify`. Confirm
+#95/#102, the [first stock installer gate](../policy/verification.md#first-stock-installer-delivery)
+for #96, or the applicable focused checks and full `make verify` for other
+behavior changes. Confirm
 neither HEAD nor tracked content changed.
 Initial seed has no PR range; inspect its author trailer and signature directly.
 

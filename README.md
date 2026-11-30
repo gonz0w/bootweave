@@ -4,13 +4,11 @@ A configurable, text-based OpenBSD installer framework for independent projects.
 BSD-3-Clause licensed; community contributions welcome. This project is independent
 of the OpenBSD project and does not imply upstream endorsement.
 
-**Status: first read-only planner implementation and bounded installer research.**
-The planner has an accepted metadata contract, portable tests and completed bounded
-OpenBSD 7.9 amd64 BIOS/TCG planner qualification with exact fixture teardown.
-A disposable research image boots the synthetic UI. No
-production installer, runtime service, supported hardware profile or release exists yet.
-Historical planner evidence binds its recorded source; the current legacy-wrapper/header
-preparation is source-only and does not inherit native acceptance.
+**The first stock installer is in qualification on OpenBSD 8.0 amd64 BIOS.**
+It installs local packages and invokes the consumer's reviewed setup from the
+target filesystem. End-to-end acceptance is tracked in
+[#96](https://github.com/gonz0w/bootweave/issues/96). The earlier read-only
+planner was separately qualified on OpenBSD 7.9 amd64 BIOS/TCG.
 Project: [gonz0w/bootweave](https://github.com/gonz0w/bootweave).
 The maintainer approved the name and public repository on 2026-10-11.
 
@@ -35,10 +33,14 @@ acceptance. Consumer configuration and runtime remain in each consumer's repo.
 
 ## Start here
 
+- [Build, install and recover on the stock VM profile](docs/configuration/stock-install.md)
+- [Stock installer and package bootstrap design](docs/design/stock-installer-source.md)
 - [Engineering policy and setup decisions](PROJECT.md), [Agent Temper method](.agent-temper/METHOD.md) and [source revision](.agent-temper/SOURCE.md)
 - [Work selection](docs/engineering/backlog.md) and [documentation guide](docs/process/document-lifecycle.md)
 - [Accepted scope](docs/adr/0001-generic-public-foundation.md)
 - [Product requirements](docs/product/PRD.md) and [architecture](docs/architecture/baseline.md)
+- [Approved fresh-appliance direction, typed operation boundary and complete source fit](docs/design/production-appliance.md), with [prospective8.0 metadata](docs/design/openbsd80-baseline.md). Installer source-budget adoption and native authority remain separate gates.
+- [Consumer-owned appliance configuration](docs/configuration/appliance-product-requirements.md): reusable package/setup interface, with profiles and commissioning kept in each independent consumer repository.
 - [Installer author guide](docs/configuration/author-guide.md)
 - [First read-only project planner](docs/design/project-plan.md)
 - [Next trust-contract adoption](docs/design/project-trust/ADOPTION.md) (review proposal)
@@ -59,6 +61,8 @@ acceptance. Consumer configuration and runtime remain in each consumer's repo.
 Agent Temper defines the general development method. The OpenBSD target and
 check-environment rules below are Bootweave's own choices, not framework defaults.
 
+Developer output follows the [bounded storage policy](docs/engineering/storage-retention.md).
+
 Read [development prerequisites](docs/engineering/development.md) before running
 commands. Installer execution, builds, behavior tests and cross-build checks
 require an authorized OpenBSD environment. Source inspection and editing can use
@@ -66,13 +70,12 @@ other hosts. For the documentation-only method adoption, PROJECT records the
 owner-approved supported-host content/lint/secrets, provenance/link, hook and
 signature/DCO checks. Older host-test evidence remains historical.
 
-The published tool bootstrap still describes Mac/Linux artifacts; it is not a
-supported OpenBSD setup recipe. The OpenBSD adaptation and authentication inputs
-are separately held work. Do not run the old bootstrap or replace missing tools
-with arbitrary downloads. For behavior/tooling work, once prerequisites are
-admitted the required final command is `make verify` from the repository root.
-Missing prerequisites mean verification is unavailable, not passed. The scoped
-documentation-adoption checks do not qualify installer or tooling behavior.
+On an authorized OpenBSD 8.0 development target, `make tools` checks the
+admitted system tools and Python dependencies. The Mac/Linux bootstrap supplies
+the existing portable checks. Run `make verify-stock` for the first installer's
+native build, stock tests and source checks. Full `make verify` also requires the genuine
+authentication inputs and authority described in the development prerequisites.
+Results apply to the exact source and environment that ran.
 
 Checks run locally in the foreground. GitHub Actions and hosted/self-hosted runners
 are not used. Signed Conventional Commits, author DCO and reviewed PRs are required.
@@ -168,5 +171,8 @@ prior approval rejections remain recorded. The [native run plan](docs/testing/pr
 implementation, corrections and final evidence remain together in PR #75. This
 bounded planner result does not qualify a production installer or broader profile.
 
-Developer output follows the [bounded storage policy](docs/engineering/storage-retention.md).
-Preserve source and useful evidence; budget external outputs before creating them.
+The approved production-installer source continuation now has a separate strict
+[profile/effect-plan and coordinator](docs/design/installer-source.md). Its256KiB
+whole/24KiB entry source envelope changes no runtime limit. Native admission and
+all production writes remain unavailable; consumer requirement data is not an
+executable installer or authority token.

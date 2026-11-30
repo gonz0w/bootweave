@@ -7,7 +7,8 @@ read-only guard comes from Agent Temper revision
 ## Allocation gates
 
 `make storage-preflight` accounts for allocated blocks in the resolved `.tools`
-location and existing `bin`, including external cache targets. Ordinary developer
+and `bin` directories, including external cache targets. For an absent output
+directory it measures the parent filesystem without creating the directory. Ordinary developer
 output has a 20 GB budget and a 2 GB additional peak allowance. Remaining free
 space must exceed 10% of filesystem capacity, capped at 200 GB. This retains a
 200 GB reserve on a 2 TB workstation without requiring a small guest to have more

@@ -17,6 +17,8 @@ import time
 import unittest
 from unittest import mock
 
+import sanitizer_fixture as sanitizer
+
 ROOT = Path(__file__).resolve().parents[1]
 KEY = b"untrusted comment: Bootweave inert policy fixture\n" + base64.b64encode(b"Ed" + bytes(40)) + b"\n"
 DEFINITION = (ROOT / "tests/fixtures/policy-definition.json").read_bytes()
@@ -42,8 +44,7 @@ def limits(compile_job=False):
 class PolicyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if sys.platform != "darwin":
-            raise RuntimeError("Mac portable policy fixture only; no native dispatch")
+        sanitizer.require_lane()
         cls.directory = Path(tempfile.mkdtemp(prefix="policy-build-", dir=ROOT / ".tools"))
         cls.ledger = cls.directory / "observations.jsonl"
         cls.env = {"PATH": "/usr/bin:/bin", "HOME": str(cls.directory), "TMPDIR": str(cls.directory),
@@ -56,7 +57,9 @@ class PolicyTests(unittest.TestCase):
         cls.objects = []
         for source in ["policy_binding", "plan", "auth_material", "policy_platform", "policy_data"]:
             target = cls.directory / (source + ".o")
-            cls.execute(cls.flags + ["-c", str(ROOT / "src" / (source + ".c")), "-o", str(target)], compile_job=True)
+            unit = (sanitizer.refusal_source(source) if source == "policy_platform"
+                    else ROOT / "src" / (source + ".c"))
+            cls.execute(cls.flags + ["-c", str(unit), "-o", str(target)], compile_job=True)
             if source not in ("policy_platform", "policy_data"):
                 cls.objects.append(str(target))
         cls.driver = cls.directory / "driver.o"
@@ -67,9 +70,16 @@ class PolicyTests(unittest.TestCase):
         cls.execute(cls.flags + ["-DPB_NATIVE", str(ROOT / "tests/policy_driver.c")] + cls.objects +
                     [str(cls.directory / "policy_data.o"), str(cls.directory / "policy_platform.o"), "-o", str(cls.native)], compile_job=True)
         cls.sanitized = cls.directory / "sanitized"
-        cls.execute(cls.flags + ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"] +
-                    [str(ROOT / "src" / (x + ".c")) for x in ["policy_binding", "plan", "auth_material", "policy_data"]] +
-                    [str(ROOT / "tests/policy_driver.c"), "-o", str(cls.sanitized)], compile_job=True)
+        sanitized_flags = cls.flags + sanitizer.sanitizer_flags()
+        sanitized_sources = [ROOT / "src" / (name + ".c")
+                             for name in ("policy_binding", "plan", "auth_material", "policy_data")]
+        sanitized_sources.append(ROOT / "tests/policy_driver.c")
+        sanitized_objects = []
+        for source in sanitized_sources:
+            target = cls.directory / ("sanitized-" + source.stem + ".o")
+            cls.execute(sanitized_flags + ["-c", str(source), "-o", str(target)], compile_job=True)
+            sanitized_objects.append(str(target))
+        cls.execute(sanitized_flags + sanitized_objects + ["-o", str(cls.sanitized)], compile_job=True)
 
     @classmethod
     def execute(cls, command, data=None, compile_job=False, expected_failure=False):
@@ -388,13 +398,11 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(self.run_bytes(payload=payload, mode="hash"), expected.encode()+b"\n")
 
     def test_objects_production_linkage_and_source_budgets(self):
-        symbols = self.execute(["nm", "-u", str(self.directory / "policy_binding.o")]).decode()
-        names = {line.split()[-1] for line in symbols.splitlines()}
+        names = sanitizer.symbols(self.execute, self.directory / "policy_binding.o")
         self.assertLessEqual(names, {"_bw_compiled_policy", "_bw_parse", "_bw_validate", "_bw_signify_public_key",
                                      "_bw_policy_sha256", "_memcmp", "_bcmp", "_memcpy", "_memset", "_bzero",
                                      "___stack_chk_fail", "___stack_chk_guard"})
-        native_symbols = self.execute(["nm", "-u", str(self.directory / "policy_platform.o")])
-        self.assertEqual(native_symbols, b"")
+        self.assertFalse(sanitizer.symbols(self.execute, self.directory / "policy_platform.o"))
         makefile = (ROOT / "Makefile").read_text()
         self.assertEqual(next(line for line in makefile.splitlines() if line.startswith("PLAN_SOURCES =")),
                          "PLAN_SOURCES = src/main.c src/plan.c src/plan_io.c src/native.c")

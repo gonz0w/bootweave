@@ -64,9 +64,14 @@ class NativePreparationTests(unittest.TestCase):
                            check=True, capture_output=True)
             shutil.copyfile(directory / "bootweave", directory / "bootweave-static")
             (directory / "bootweave-static").chmod(0o700)
-            subprocess.run(flags + ["-I", str(directory), str(ROOT / "tests/native_check.c"),
-                                    "-lutil", "-o", str(directory / "native-check")],
-                           check=True, capture_output=True)
+            supervisor = ROOT / "tests/native_check.c"
+            includes = ["-I", str(directory)]
+            if os.uname().sysname == "OpenBSD":
+                fixture = ROOT / "tests/fixtures/native-supervisor"
+                supervisor = fixture / "portable_supervisor.c"
+                includes += ["-I", str(fixture)]
+            subprocess.run(flags + includes + [str(supervisor), "-lutil",
+                                               "-o", str(directory / "native-check")], check=True)
             (directory / "work").mkdir()
             (directory / "work/input").write_bytes(encode(BASE))
             (directory / "work/canary").write_bytes(b"planner outside canary\n")

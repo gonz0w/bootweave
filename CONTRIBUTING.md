@@ -36,9 +36,11 @@ Use the change-appropriate checks and environment in
 [development](docs/engineering/development.md). The owner-approved #95/#102
 adoption uses existing supported-host documentation/lint/secrets, provenance/link,
 hook/signature/DCO checks and separate review. Classified portable checks now follow the
-[portable-check and target policy](docs/policy/verification.md#portable-checks-and-target-verification). Behavior/tooling changes retain
-OpenBSD and full `make verify` gates; the old bootstrap is not an OpenBSD setup
-recipe. Missing prerequisites never authorize a hook bypass or a claimed pass.
+[portable-check and target policy](docs/policy/verification.md#portable-checks-and-target-verification).
+For #96, use the [first stock installer gate](docs/policy/verification.md#first-stock-installer-delivery).
+Other behavior/tooling changes require OpenBSD and full `make verify`. On the authorized native target, `make tools`
+validates the preinstalled toolchain. Missing prerequisites leave the affected
+checks pending.
 
 Run checks locally in the foreground. No GitHub Actions, runners or remote success
 publisher is used.

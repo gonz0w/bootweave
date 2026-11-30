@@ -3,10 +3,10 @@
 Follow the [portable-check and target policy](docs/policy/verification.md#portable-checks-and-target-verification)
 for source checks; OpenBSD native and integration gates remain separate.
 
-Read root [policy.toml](policy.toml), every selected module and its prerequisites
-before work. PROJECT remains the policy entry point; selection grants no authority.
+Use the [project reading route](PROJECT.md#stage-specific-guidance) to find
+applicable rules before each action.
 
-Read [PROJECT](PROJECT.md), the pinned [Agent Temper core](.agent-temper/METHOD.md),
+Read [PROJECT](PROJECT.md), the pinned [Agent Temper core](.agent-temper/METHOD.md#start-here),
 [README](README.md), [CONTRIBUTING](CONTRIBUTING.md), and the selected issue and its
 comments before work. Agent Temper is platform/tool independent; PROJECT records
 Bootweave's lasting local choices. Compatible stronger local contracts remain. Missing or conflicting required policy stops dependent work for
@@ -62,8 +62,9 @@ Installer execution, builds, behavior tests and cross-build validation require
 OpenBSD. For the owner-approved #95/#102 documentation adoption, use existing
 supported-host content/lint/secrets, bundle/link, hook/signature/DCO checks and
 separate review; no runtime suite is needed for unchanged executable source.
-[PROJECT](PROJECT.md) records that scoped decision. Other changes retain their
-OpenBSD/full `make verify` gates; follow [development](docs/engineering/development.md)
+[PROJECT](PROJECT.md) records that scoped decision. For #96 use the
+[first stock installer gate](docs/policy/verification.md#first-stock-installer-delivery).
+Other behavior changes require OpenBSD and full `make verify`. Follow [development](docs/engineering/development.md)
 for tools and target authority. No GitHub Actions, runners or hosted success publishers.
 
 For behavior, define meaningful acceptance/failure checks first and prefer
@@ -116,3 +117,10 @@ Before substantial generated output, follow the
 [artifact lifecycle](.agent-temper/docs/reference/artifact-lifecycle.md). Record the location, storage limit,
 owner and retention trigger in the owning issue. Preserve required evidence,
 active work and recovery assets under existing project authority.
+
+## Product-independence standard
+
+Follow [Suite-Standards5b5a36e](https://github.com/gonz0w/suite-standards/blob/5b5a36ea63989357c62eba132bec6f59c9e4f1e3/docs/standards.md#product-independence-and-bootweave-boundary).
+Bootweave supplies generic contracts; each consumer owns its profiles/setup and
+usage documentation. Existing local security, authorization and qualification
+gates remain effective. This pointer grants no execution or new trust authority.

@@ -31,10 +31,37 @@ and native tests as not run/not applicable to this batch, not as passing results
 Runtime execution, builds, behavior tests and cross-build validation remain
 OpenBSD-only under #5/#96. Use an explicitly authorized target, admitted native
 tool versions, exact source and issue effects/resource limits. The interpreter is
-pinned in `.python-version`; Python is development-only. The published bootstrap
-still installs Mac/Linux ShellCheck/Gitleaks artifacts and PyYAML under `.tools/`;
-it is not an OpenBSD setup path. The OpenBSD adaptation remains separately held
-work. Do not import it into this documentation batch or run foreign binaries.
+pinned in `.python-version`; Python is development-only.
+
+On OpenBSD 8.0, `make tools` checks the admitted base tools and the preinstalled
+Python, PyYAML, ShellCheck and Gitleaks under their fixed system paths. It checks
+versions and ownership, and creates a private `.tools/` working directory. Admit
+tool provenance and package signatures separately. Tool provisioning is an
+authorized operation on the disposable target. The existing Mac/Linux bootstrap
+and portable `make check lint secrets` retain their checkout-local tool paths.
+
+`make check-stock-metadata` runs the portable stock assembly and metadata cases.
+`make test-stock` runs the complete stock test modules on OpenBSD, including
+the entry, confirmation, package setup and failure cases. For #96, run
+`make verify-stock` on the clean OpenBSD 8.0 amd64 candidate. It validates the
+native tools, checks source and shell scripts, builds the static stock supervisor,
+runs those modules and scans for secrets. Record the exact media, separate
+publisher verification, disk confirmation, install, setup, cold boot, smoke
+check, restart and partial-failure evidence under the
+[first-delivery policy](../policy/verification.md#first-stock-installer-delivery).
+
+`make verify` runs the full aggregate with the native adapter and genuine
+authentication inputs. For the deferred nine-suite campaign in #123, use
+`make test-sanitizer-ubsan` on OpenBSD and `make test-sanitizer-asan` on
+the admitted Darwin guest. Record compiler, tree, results and teardown for each.
+
+The OpenBSD research authentication tests consume the independently admitted
+public corpus at `.tools/auth-public`. Trusted test setup supplies its manifest
+digest as `BOOTWEAVE_AUTH_CORPUS_SEAL_SHA256` and the admitted base `signify`
+digest as `BOOTWEAVE_NATIVE_SIGNIFY_SHA256`. The corpus loader measures public
+inputs and refuses missing or mismatched bindings. Signature verification is
+a separate test effect. Corpus production and admission belong to the owning
+issue's reviewed native scope.
 
 Read Makefile and the owning issue for command effects. The full aggregate has
 genuine authentication fixture requirements; keys/signatures and native inputs
@@ -42,8 +69,8 @@ need their existing authority. Do not provision a VM, create credentials, change
 system tools or run native fixtures merely because a command appears here.
 Report missing prerequisites and stop dependent execution.
 
-For behavior, tools, tests, hooks, build or dependency changes, focused checks
-assist iteration; the final gate remains `make verify` on the clean candidate.
+Other behavior, tooling, test, hook, build or dependency changes require
+`make verify` on the clean candidate.
 Record OS/tool/source identity, commands, exits, actual results and unavailable
 lanes. On failure retain evidence, diagnose within scope and rerun affected checks.
 Do not skip assertions, fabricate authentication positives or claim an unrun pass.

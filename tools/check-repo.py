@@ -15,8 +15,6 @@ except ImportError:
     sys.exit("Run make tools first (PyYAML is a pinned development dependency).")
 
 ROOT = Path(__file__).resolve().parent.parent
-# The normal source/commit gate checks actual index objects, not working-file sizes.
-subprocess.run([sys.executable, str(ROOT / "tools/storage_guard.py"), "staged", "--repo", str(ROOT)], check=True)
 REQUIRED = (
     "README.md", "CONTRIBUTING.md", "SECURITY.md", "GOVERNANCE.md", "AGENTS.md",
     "LICENSE", "CODE_OF_CONDUCT.md", ".github/CODEOWNERS",
@@ -114,10 +112,14 @@ for path in sorted(ROOT.rglob("*")):
             error(rel, "GitHub Actions workflows are prohibited; run checks locally")
 
 if subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT, capture_output=True).returncode == 0:
+    subprocess.run([sys.executable, str(ROOT / "tools/storage_guard.py"), "staged", "--repo", str(ROOT)], check=True)
     for args in (["git", "diff", "--check", "--", ".", ":(exclude)*.md"], ["git", "diff", "--cached", "--check", "--", ".", ":(exclude)*.md"]):
         result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
         if result.returncode:
             error("git", result.stdout.strip() or result.stderr.strip())
+
+elif (ROOT / ".git").exists() or (ROOT / ".git").is_symlink():
+    error("git", "cannot inspect checkout index")
 
 if errors:
     print("\n".join(f"ERROR: {message}" for message in errors), file=sys.stderr)

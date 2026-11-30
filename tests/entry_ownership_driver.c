@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Test-only static call bindings; no host guard/security mutation or child. */
+#ifdef __OpenBSD__
+#define _BSD_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
@@ -101,7 +104,7 @@ int bw_policy_sha256(const unsigned char *b,size_t n,unsigned char out[32]) {
     (void)b; (void)n; memset(out,0,32); return 0;
 }
 #else
-#include <CommonCrypto/CommonDigest.h>
+#include "fixture_sha256.h"
 #define main eo_unused_signature_main
 #include "signature_driver.c"
 #undef main
@@ -306,7 +309,7 @@ int eo_content(const struct bw_policy_request *r,char *text,size_t cap,struct bw
  return bw_content_review(r,text,cap,out);}
 int bw_policy_sha256(const unsigned char *bytes,size_t n,unsigned char digest[32]){eo_hashes++;
  if((eo_hashes==1&&(bytes!=eo_definition||n!=eo_definition_length))||(eo_hashes>1&&(bytes!=eo_payload||n!=eo_payload_length)))eo_span_identity=0;
- return n<=BW_AUTH_PAYLOAD_MAX&&CC_SHA256(bytes,(CC_LONG)n,digest)==digest;}
+ return n<=BW_AUTH_PAYLOAD_MAX&&fixture_sha256(bytes,n,digest)==digest;}
 int eo_structure(const unsigned char *bytes,size_t n,struct bw_payload_summary *summary){eo_inspects++;if(bytes!=eo_payload||n!=eo_payload_length)eo_span_identity=0;return bw_payload_structure_review(bytes,n,summary);}
 int eo_authenticated_clock(clockid_t kind,struct timespec *out){static unsigned ticks;ticks++;
  if(eo_is("auth-bound:original-eleven")&&ticks>=4)eo_now=11000000000LL;
@@ -365,14 +368,14 @@ int main(int argc,char **argv){
  eo_record=1;result=bw_entry_output();observation=bw_entry_observe();if(!observation)return 94;
  if(result==BW_AUTH_NOT_TAKEN&&memcmp(&first_before,observation,sizeof(first_before)))first_no_write=0;
  guard_count=eo_guard_calls;events_before=eo_events_count;origins_before=eo_origins;arms_before=eo_arms;
- if(eo_snapshot){snapshot_zero=eo_bytes_zero(eo_snapshot,sizeof(*eo_snapshot));CC_SHA256(eo_snapshot,(CC_LONG)sizeof(*eo_snapshot),saved_snapshot_hash);}
+ if(eo_snapshot){snapshot_zero=eo_bytes_zero(eo_snapshot,sizeof(*eo_snapshot));fixture_sha256(eo_snapshot,sizeof(*eo_snapshot),saved_snapshot_hash);}
  memcpy(&before_repeat,observation,sizeof(before_repeat));
  for(i=0;i<3;i++)if(!eo_rebound[i])eo_rebind(i);
  canaries_ok=eo_canaries();
  repeated=bw_entry_output();same=bw_entry_observe();
  if(repeated!=BW_AUTH_NOT_TAKEN||same!=observation||memcmp(&before_repeat,same,sizeof(before_repeat))||
   events_before!=eo_events_count||origins_before!=eo_origins||arms_before!=eo_arms||!eo_canaries())repeat_clean=0;
- if(eo_snapshot){CC_SHA256(eo_snapshot,(CC_LONG)sizeof(*eo_snapshot),after_snapshot_hash);if(memcmp(saved_snapshot_hash,after_snapshot_hash,32))repeat_clean=0;}
+ if(eo_snapshot){fixture_sha256(eo_snapshot,sizeof(*eo_snapshot),after_snapshot_hash);if(memcmp(saved_snapshot_hash,after_snapshot_hash,32))repeat_clean=0;}
  eo_record=0;
  memcpy(&saved_probe,&probe,sizeof(probe));
  if(!eo_is("prior:legacy")&&!eo_is("prior:start")){

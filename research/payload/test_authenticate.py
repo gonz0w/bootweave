@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Accepted host-only authentication checks; no native or extraction evidence."""
+"""OpenBSD authentication fixture source; target results remain unobserved."""
 from dataclasses import replace
 import fcntl
 import hashlib
@@ -17,96 +17,106 @@ from unittest.mock import patch
 
 import authenticate as gate
 from test_payload import ZERO, archive, member
+from retained_auth_fixture_support import SEAL_ENV, load_public_corpus
 
 ROOT = gate.ROOT
-SOURCE_SHA = '96006fa573cf1cdeae4b96682ced2ade7750830984346d009bd88e07e942d264'
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'reviewed macOS-only host experiment')
 class AuthenticationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if not sys.platform.startswith('openbsd') or os.uname().release != '8.0' or os.getuid() == 0:
+            raise RuntimeError('Admitted unprivileged OpenBSD8.0 authentication fixture required')
+        cls.corpus = load_public_corpus(os.environ.get(SEAL_ENV))
         if not gate.VERIFIER.exists():
-            raise unittest.SkipTest('Reviewed local verifier unavailable; authentication not run')
+            raise RuntimeError('Admitted base signify unavailable; authentication failed setup')
         gate._pin(gate.VERIFIER, gate.VERIFIER_SHA256)
-        source = gate.VERIFIER.parent / 'src/usr.bin/signify/signify.c'
-        if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA:
-            raise RuntimeError('Reviewed verifier source identity mismatch')
         inspector_source = ROOT / 'research/payload/inspect.c'
         if hashlib.sha256(inspector_source.read_bytes()).hexdigest() != '8009aed82f67ae60c70538579fa493995a87fa6ff1ea324dc23ee79af0847698':
             raise RuntimeError('Inspector differs from accepted unchanged source')
-        cls.child_pids = []
-        cls.temp = tempfile.TemporaryDirectory(prefix='payload-auth-tests-', dir=ROOT / '.tools')
-        cls.addClassCleanup(cls.dispose)
-        cls.directory = Path(cls.temp.name)
+        cls.child_processes, cls.child_forks = [], []
+        cls.path_number = 0
+        cls.directory = Path(tempfile.mkdtemp(prefix='payload-auth-tests-retained-', dir=ROOT / '.tools'))
         cls.binary = cls.directory / 'inspect'
-        subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-pedantic',
+        subprocess.run(['/usr/bin/cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-pedantic',
                         str(ROOT / 'research/payload/inspect.c'), '-o', str(cls.binary)],
                        check=True, capture_output=True, timeout=15)
         cls.binary.chmod(0o500)
         cls.inspector = gate.Inspector(cls.binary, hashlib.sha256(cls.binary.read_bytes()).hexdigest())
-        for name in ('selected', 'other'):
-            result = cls.child((str(gate.VERIFIER), '-G', '-n', '-c', 'disposable research',
-                                '-p', name + '.pub', '-s', name + '.sec'))
-            if result.status != 0 or result.stdout or result.stderr:
-                raise RuntimeError('Disposable test-key generation failed')
-        cls.public = (cls.directory / 'selected.pub').read_bytes()
-        cls.payload = archive(member('viewer/readme.txt', b'hello'))
-        cls.signature = cls.sign(cls.payload)
-        cls.other_signature = cls.sign(cls.payload, 'other')
-        (cls.directory / 'input.sig').write_bytes(cls.signature)
+        cls.public = cls.corpus.public_key('selected')
+        cls.payload = cls.corpus.message('small')
+        if cls.payload != archive(member('viewer/readme.txt', b'hello')):
+            raise RuntimeError('Sealed small archive differs from original PAV input')
+        cls.signature = cls.corpus.signature_for(cls.payload)
+        cls.other_signature = cls.corpus.signature_for(cls.payload, 'other')
+        for name, data in (
+                ('selected.pub', cls.public), ('other.pub', cls.corpus.public_key('other')),
+                ('input.sig', cls.signature), ('other.sig', cls.other_signature),
+                ('traversal.sig', cls.corpus.signature_for(cls.corpus.message('traversal'))),
+                ('boundary.sig', cls.corpus.signature_for(cls.corpus.message('boundary')))):
+            cls.write_new(cls.directory / name, data)
         cls.context = gate.Context(len(cls.payload), hashlib.sha256(cls.payload).hexdigest(), cls.public)
-        # Real transport prerequisites. No controller/double supplies these
-        # cryptographic positive/negative outcomes.
-        good = cls.child((str(gate.VERIFIER), '-V', '-q', '-p', 'selected.pub',
-                          '-x', 'input.sig', '-m', '-'), cls.payload)
-        bad = cls.child((str(gate.VERIFIER), '-V', '-q', '-p', 'selected.pub',
-                         '-x', 'input.sig', '-m', '-'), cls.payload + b'x')
-        if good.status != 0 or good.stdout or good.stderr or bad.status == 0:
-            raise RuntimeError('Detached stdin positive/negative prerequisite failed')
+        # Real verifier prerequisites; no generated keys, signing or positive double.
+        for public, signature, payload in (
+                ('selected.pub', 'input.sig', cls.payload),
+                ('other.pub', 'other.sig', cls.payload),
+                ('selected.pub', 'traversal.sig', cls.corpus.message('traversal')),
+                ('selected.pub', 'boundary.sig', cls.corpus.message('boundary'))):
+            checked = cls.child((str(gate.VERIFIER), '-V', '-q', '-p', public,
+                                 '-x', signature, '-m', '-'), payload)
+            if checked.status != 0 or checked.stdout or checked.stderr:
+                raise RuntimeError('Sealed public own-signer verification failed')
+        for signature, payload, diagnostic in (
+                ('input.sig', cls.payload + b'x', b'signify: signature verification failed\n'),
+                ('other.sig', cls.payload, b'signify: verification failed: checked against wrong key\n')):
+            rejected = cls.child((str(gate.VERIFIER), '-V', '-q', '-p', 'selected.pub',
+                                  '-x', signature, '-m', '-'), payload)
+            if rejected.status != 1 or rejected.stdout or rejected.stderr != diagnostic:
+                raise RuntimeError('Genuine tamper/wrong-signer negative control failed')
 
     @classmethod
-    def dispose(cls):
-        directory = Path(cls.temp.name)
-        cls.temp.cleanup()
-        if directory.exists():
-            raise RuntimeError('Owned signing fixtures were not disposed')
+    def new_path(cls, label):
+        cls.path_number += 1
+        return cls.directory / f'{os.getpid()}-{cls.path_number:04d}-{label}'
+
+    @staticmethod
+    def write_new(path, data):
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'wb') as output:
+            if output.write(data) != len(data):
+                raise RuntimeError('Incomplete retained test-file publication')
 
     @classmethod
     def child(cls, argv, data=b'', seconds=15):
         original = gate.subprocess.Popen
         def observe(*args, **kwargs):
             process = original(*args, **kwargs)
-            cls.child_pids.append(process.pid)
+            cls.child_processes.append(process)
             return process
         with patch.object(gate.subprocess, 'Popen', observe):
             return gate._run(argv, data, cls.directory, time.monotonic() + seconds, [False])
 
     @classmethod
-    def sign(cls, data, name='selected'):
-        path = cls.directory / 'input.sig'
-        path.unlink(missing_ok=True)
-        result = cls.child((str(gate.VERIFIER), '-S', '-s', name + '.sec',
-                            '-m', '-', '-x', 'input.sig'), data)
-        if result.status != 0 or result.stdout or result.stderr:
-            raise RuntimeError('Synthetic test signature creation failed')
-        return path.read_bytes()
+    def signature_for(cls, data, name='selected'):
+        return cls.corpus.signature_for(data, name)
 
     @classmethod
     def tearDownClass(cls):
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        rss *= 1 if sys.platform == 'darwin' else 1024
+        if type(rss) is not int or rss <= 0:
+            raise RuntimeError('OpenBSD controller peak RSS unavailable')
+        rss *= 1024
         if rss > 64 * 1024 * 1024:
             raise RuntimeError('Host controller/test-process RSS exceeded ceiling')
-        allocated = sum(p.stat().st_blocks * 512 for p in cls.directory.iterdir())
+        allocated = sum(p.lstat().st_blocks * 512 for p in [cls.directory, *cls.directory.rglob('*')])
         if allocated > 20 * 1024 * 1024:
             raise RuntimeError('Owned fixture allocation exceeded ceiling')
-        for pid in cls.child_pids:
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                continue
-            raise RuntimeError('An owned controller test process remains')
+        if any(process.returncode is None for process in cls.child_processes) or gate._UNRESOLVED_CHILDREN:
+            raise RuntimeError('Owned child consuming-wait evidence is incomplete; retain all state')
+        if any(os.waitstatus_to_exitcode(status) != 0 for _, status in cls.child_forks):
+            raise RuntimeError('Owned signal-probe child failed')
+        # No kill(pid,0) or process snapshot after wait: original terminal receipts
+        # are necessary evidence; separate campaign observation remains required.
         print(f'Authentication host test-process lifetime peak RSS: {rss} bytes')
         print(f'Authentication child-lifetime peak RSS: {gate.METRICS["child_peak_rss_bytes"]} bytes')
         print(f'Authentication sampled owned allocation: {allocated} bytes')
@@ -117,16 +127,19 @@ class AuthenticationTests(unittest.TestCase):
         context = self.context if context is None else context
         inspector = self.inspector if inspector is None else inspector
         before = set((ROOT / '.tools').glob('payload-auth-*'))
-        with tempfile.TemporaryFile(dir=self.directory) as source:
-            source.write(payload); source.seek(0)
+        source_path = self.new_path('input')
+        self.write_new(source_path, payload)
+        with source_path.open('r+b') as source:
+            source.seek(0)
             original = fcntl.fcntl(source, fcntl.F_GETFL)
             original_popen = gate.subprocess.Popen
             def observe(*args, **kwargs):
                 process = original_popen(*args, **kwargs)
-                self.child_pids.append(process.pid)
+                self.child_processes.append(process)
                 return process
             with patch.object(gate.subprocess, 'Popen', observe):
-                result = gate.inspect_authenticated(source.fileno(), signature, context, inspector)
+                result = gate.inspect_authenticated(source.fileno(), signature, context, inspector,
+                                                    retained_directory=self.new_path('controller'))
             self.assertEqual(fcntl.fcntl(source, fcntl.F_GETFL) & os.O_NONBLOCK,
                              original & os.O_NONBLOCK)
             source.seek(0)
@@ -194,65 +207,77 @@ class AuthenticationTests(unittest.TestCase):
         malformed = archive(member('../escape'))
         context = replace(self.context, expected_length=len(malformed),
                           expected_sha256=hashlib.sha256(malformed).hexdigest())
-        result = self.execute(malformed, self.sign(malformed), context)
+        result = self.execute(malformed, self.signature_for(malformed), context)
         self.assertTrue(result.verified)
         self.assertFalse(result.completed)
         self.assertEqual(result.category, 'inspection')
         self.assertEqual(result.summary, b'')
 
     def test_PAV05_original_source_changed_after_capture(self):
-        source_path = self.directory / 'source'
         original_run = gate._run
         for replacement in (False, True):
-            source_path.write_bytes(self.payload)
+            source_path = self.new_path('original-source')
+            self.write_new(source_path, self.payload)
             with source_path.open('rb') as source:
                 calls = []
+                held = os.fstat(source.fileno())
+                renamed = []
                 def change_original(argv, data, *args):
                     calls.append(hashlib.sha256(data).hexdigest())
                     result = original_run(argv, data, *args)
                     if len(calls) == 1:
                         if replacement:
-                            source_path.unlink()
-                        source_path.write_bytes(b'changed original')
+                            saved = self.new_path('original-inode')
+                            if saved.exists():
+                                raise RuntimeError('Retained rename destination already exists')
+                            source_path.rename(saved)
+                            renamed.append(saved)
+                            self.write_new(source_path, b'changed original')
+                        else:
+                            source_path.write_bytes(b'changed original')
                     return result
                 with patch.object(gate, '_run', change_original):
                     result = gate.inspect_authenticated(source.fileno(), self.signature,
-                                                       self.context, self.inspector)
+                                                       self.context, self.inspector,
+                                                       retained_directory=self.new_path('controller'))
                 self.assertTrue(result.completed)
                 self.assertEqual(calls, [self.context.expected_sha256] * 2)
                 self.assertTrue(source_path.read_bytes() == b'changed original')
-        source_path.unlink()
+                after = os.fstat(source.fileno())
+                self.assertEqual((after.st_dev, after.st_ino), (held.st_dev, held.st_ino))
+                if replacement:
+                    saved = renamed[0].lstat()
+                    self.assertEqual((saved.st_dev, saved.st_ino), (held.st_dev, held.st_ino))
+                    self.assertEqual(renamed[0].read_bytes(), self.payload)
         self.assertFalse(self.execute(b'pre-capture change').completed)
         # Independent consumer hashes the bytes actually received through its
         # pipe. Only this trusted test substitutes a reviewed observer program.
-        source_path.write_bytes(self.payload)
+        source_path = self.new_path('independent-source')
+        self.write_new(source_path, self.payload)
+        digest_path = self.new_path('received.digest')
         observed = []
         observer = ('import hashlib,os,sys; data=sys.stdin.buffer.read(1048577); '
-                    'open("received.digest","xb").write(hashlib.sha256(data).hexdigest().encode()); '
+                    'open(sys.argv[1],"xb").write(hashlib.sha256(data).hexdigest().encode()); '
                     'os.write(1,b"Inspection passed: 1 members, 1 files, 5 content bytes.\\n")')
         def observe_received(argv, data, owned, deadline, cancelled):
             if argv[0] == str(gate.VERIFIER):
                 result = original_run(argv, data, owned, deadline, cancelled)
                 source_path.write_bytes(archive(member('viewer/readme.txt', b'world')))
                 return result
-            result = original_run((sys.executable, '-I', '-c', observer), data, owned, deadline, cancelled)
-            captured = owned / 'received.digest'
-            observed.append(captured.read_bytes())
-            captured.unlink()
+            result = original_run((sys.executable, '-I', '-c', observer, str(digest_path)), data, owned, deadline, cancelled)
+            observed.append(digest_path.read_bytes())
             return result
-        try:
-            with source_path.open('rb') as source, patch.object(gate, '_run', observe_received):
-                result = gate.inspect_authenticated(source.fileno(), self.signature, self.context, self.inspector)
-            self.assertTrue(result.completed)
-            self.assertTrue(observed == [self.context.expected_sha256.encode()])
-            self.assertNotEqual(hashlib.sha256(source_path.read_bytes()).hexdigest(), self.context.expected_sha256)
-        finally:
-            source_path.unlink()
+        with source_path.open('rb') as source, patch.object(gate, '_run', observe_received):
+            result = gate.inspect_authenticated(source.fileno(), self.signature, self.context, self.inspector,
+                                                retained_directory=self.new_path('controller'))
+        self.assertTrue(result.completed)
+        self.assertTrue(observed == [self.context.expected_sha256.encode()])
+        self.assertNotEqual(hashlib.sha256(source_path.read_bytes()).hexdigest(), self.context.expected_sha256)
 
     def test_PAV06_bounds_and_injected_environment_or_arguments(self):
         exact = self.payload + bytes(gate.INPUT_CAP - len(self.payload))
         context = replace(self.context, expected_length=len(exact), expected_sha256=hashlib.sha256(exact).hexdigest())
-        self.assertTrue(self.execute(exact, self.sign(exact), context).completed)
+        self.assertTrue(self.execute(exact, self.signature_for(exact), context).completed)
         for payload in (b'', exact + b'x'):
             with patch.object(gate, '_run') as child:
                 self.assertFalse(self.execute(payload).completed)
@@ -300,19 +325,23 @@ class AuthenticationTests(unittest.TestCase):
                 self.assertEqual(result.summary, b'')
                 if stage == 0:
                     self.assertEqual(len(calls), 1)
-        # Fixed reviewed test programs exercise the actual supervisor, with no
-        # runtime flag or input-selected executable in the controller.
+        # Use a small direct child so timing covers the supervisor and pipe
+        # events without depending on Python interpreter startup in the guest.
+        probe = self.new_path('supervision-child')
+        source = ROOT / 'research/payload/fixtures/supervision_child.c'
+        subprocess.run(['/usr/bin/cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-pedantic',
+                        str(source), '-o', str(probe)], check=True, timeout=15)
         programs = (
-            ('import os; os.write(1,b"X"*4097)', b'', 'output'),
-            ('import os; os.close(0)', b'X' * gate.INPUT_CAP, 'io'),
-            ('import time; time.sleep(2)', b'', 'deadline'),
-            ('import time; time.sleep(2)', b'X' * gate.INPUT_CAP, 'deadline'),
+            ('output', b'', 'output', 2),
+            ('close-input', b'X' * gate.INPUT_CAP, 'io', 2),
+            ('wait', b'', 'deadline', .4),
+            ('wait', b'X' * gate.INPUT_CAP, 'deadline', .4),
         )
-        for program, data, category in programs:
+        for mode, data, category, seconds in programs:
             with self.subTest(category=category):
                 started = time.monotonic()
                 with self.assertRaises(gate.Failure) as failure:
-                    self.child((sys.executable, '-I', '-c', program), data, seconds=.4)
+                    self.child((str(probe), mode), data, seconds=seconds)
                 self.assertEqual(failure.exception.category, category)
                 self.assertLess(time.monotonic() - started, 2)
         limits = self.child((sys.executable, '-I', '-c',
@@ -341,16 +370,20 @@ class AuthenticationTests(unittest.TestCase):
             result = self.execute()
             self.assertFalse(result.completed or result.verified)
             self.assertEqual(result.category, 'cleanup')
-        secret = (self.directory / 'selected.sec').read_bytes()
-        with patch.object(gate, '_run', return_value=gate.ChildResult(1, b'', secret, 0)):
+        diagnostic_canary = b'PAV07 nonsecret diagnostic canary\x1b[2J'
+        with patch.object(gate, '_run', return_value=gate.ChildResult(1, b'', diagnostic_canary, 0)):
             result = self.execute()
             self.assertFalse(result.completed or result.verified)
-            self.assertFalse(secret in result.summary)
+            self.assertFalse(diagnostic_canary in result.summary)
 
     def test_PAV08_permissions_inventory_signals_and_cleanup(self):
         canary = self.directory / 'canary'
-        canary.write_bytes(b'untouched owned sentinel')
-        before = sorted(p.name for p in self.directory.iterdir())
+        self.write_new(canary, b'untouched owned sentinel')
+        before = {p.name: (p.lstat().st_dev, p.lstat().st_ino, p.lstat().st_mode, p.lstat().st_size)
+                  for p in self.directory.iterdir()}
+        original_number = type(self).path_number
+        expected_new = {f'{os.getpid()}-{original_number + 1:04d}-input',
+                        f'{os.getpid()}-{original_number + 2:04d}-controller'}
         original = gate._run
         def permissions(argv, data, owned, *args):
             self.assertEqual(stat.S_IMODE(owned.stat().st_mode), 0o700)
@@ -361,8 +394,12 @@ class AuthenticationTests(unittest.TestCase):
         with patch.object(gate, '_run', permissions):
             self.assertTrue(self.execute().completed)
         self.assertTrue(canary.read_bytes() == b'untouched owned sentinel')
-        self.assertEqual(sorted(p.name for p in self.directory.iterdir()), before)
-        for name in ('selected.sec', 'other.sec', 'selected.pub', 'other.pub', 'input.sig'):
+        self.assertEqual(type(self).path_number, original_number + 2)
+        self.assertEqual(set(before) | expected_new, {p.name for p in self.directory.iterdir()})
+        for name, identity in before.items():
+            item = (self.directory / name).lstat()
+            self.assertEqual((item.st_dev, item.st_ino, item.st_mode, item.st_size), identity)
+        for name in ('selected.pub', 'other.pub', 'input.sig', 'other.sig', 'traversal.sig', 'boundary.sig'):
             self.assertEqual(stat.S_IMODE((self.directory / name).stat().st_mode), 0o600)
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             read_end, write_end = os.pipe()
@@ -377,28 +414,25 @@ class AuthenticationTests(unittest.TestCase):
                     launched = []
                     def stop_during_child(*args, **kwargs):
                         process = original_popen(*args, **kwargs)
-                        launched.append(process.pid)
+                        launched.append(process)
                         os.kill(os.getpid(), sig)
                         return process
                     prior = gate.METRICS['reaped_children']
                     with patch.object(gate.subprocess, 'Popen', stop_during_child):
-                        result = gate.inspect_authenticated(read_end, self.signature, self.context, self.inspector)
+                        result = gate.inspect_authenticated(read_end, self.signature, self.context, self.inspector,
+                                                            retained_directory=self.new_path('controller'))
                     passed = (not result.completed and result.category == 'interrupted'
                               and gate.METRICS['reaped_children'] == prior + 1)
-                    for child_pid in launched:
-                        try:
-                            os.kill(child_pid, 0)
-                            passed = False
-                        except ProcessLookupError:
-                            pass
+                    passed = passed and all(process.returncode is not None for process in launched)
                     os.write(report_write, b'pass' if passed else b'fail')
                 finally:
                     os._exit(0)
-            self.child_pids.append(pid)
             os.close(read_end); os.close(report_write)
             os.write(write_end, self.payload); os.close(write_end)
             try:
-                _, status, _ = os.wait4(pid, 0)
+                waited, status, _ = os.wait4(pid, 0)
+                self.assertEqual(waited, pid)
+                self.child_forks.append((pid, status))
                 self.assertEqual(os.waitstatus_to_exitcode(status), 0)
                 self.assertEqual(os.read(report_read, 5), b'pass')
             finally:
@@ -409,13 +443,14 @@ class AuthenticationTests(unittest.TestCase):
         started = time.monotonic()
         try:
             os.write(write_end, self.payload[:512])
-            result = gate.inspect_authenticated(read_end, self.signature, self.context, self.inspector)
+            result = gate.inspect_authenticated(read_end, self.signature, self.context, self.inspector,
+                                                            retained_directory=self.new_path('controller'))
             self.assertFalse(result.completed or result.verified)
             self.assertEqual(result.category, 'deadline')
             self.assertGreater(time.monotonic() - started, 9)
             self.assertLess(time.monotonic() - started, 12)
         finally:
-            os.close(read_end); os.close(write_end); canary.unlink()
+            os.close(read_end); os.close(write_end)
 
 
 if __name__ == '__main__':

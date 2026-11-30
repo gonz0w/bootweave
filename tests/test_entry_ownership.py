@@ -8,7 +8,6 @@ existing Policy held-child launcher retains all actual direct-process evidence.
 import hashlib
 import json
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 
@@ -16,6 +15,8 @@ import authenticated_vectors
 import content_vectors
 import entry_ownership_vectors as vectors
 import test_policy
+
+import sanitizer_fixture as sanitizer
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = set(("return state result cause capture input_close_errors input_unknown_closes final_boundary_failed "
@@ -49,8 +50,7 @@ class EntryOwnershipTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if sys.platform != "darwin":
-            raise RuntimeError("Mac portable coordinator fixture only; no native dispatch")
+        sanitizer.require_lane()
         cls.directory = Path(tempfile.mkdtemp(prefix="entry-ownership-build-", dir=ROOT / ".tools"))
         cls.ledger = cls.directory / "observations.jsonl"
         cls.env = {"PATH": "/usr/bin:/bin", "HOME": str(cls.directory), "TMPDIR": str(cls.directory),
@@ -59,7 +59,7 @@ class EntryOwnershipTests(unittest.TestCase):
         cls.calls = cls.builds = cls.invocations = 0
         cls.cache, cls.quarantine, cls.objects = {}, [], []
         cls.flags = ["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g", "-I", str(ROOT / "src")]
+                     *sanitizer.sanitizer_flags(), "-I", str(ROOT / "src")]
         sources = sorted([*ROOT.joinpath("src").glob("*.[ch]"),
             *(ROOT / "tests" / n for n in ("entry_ownership_driver.c", "entry_ownership_vectors.py",
                 "test_entry_ownership.py", "signature_driver.c", "authenticated_vectors.py", "content_vectors.py", "test_policy.py"))])
@@ -249,22 +249,20 @@ class EntryOwnershipTests(unittest.TestCase):
                 self.check(case)
 
     def test_symbols_and_full_component_accounting(self):
-        undefined = {row.split()[-1] for row in self.execute(["nm", "-u", str(self.plain)]).decode().splitlines()}
-        self.assertLessEqual({n for n in undefined if "asan" not in n and "ubsan" not in n}, {
+        self.assertLessEqual(sanitizer.symbols(self.execute, self.plain), {
             "_bw_sv_supported", "_bw_material_reserve_started", "_bw_entry_boundary", "_bw_auth_capture_reserved",
             "_bw_authenticated_output", "_bw_verifier_release", "_bw_sv_closefrom", "_bw_sv_parent_boundary",
             "_clock_gettime", "_getuid", "_geteuid", "_getgid", "_getegid", "_getitimer", "_setitimer", "_getrlimit", "_setrlimit",
             "_sigemptyset", "_sigaddset", "_sigaction", "_sigprocmask", "_fcntl", "_close", "___error", "__exit",
             "_memset", "_bzero", "_memcpy", "___stack_chk_fail", "___stack_chk_guard"})
-        exports = {row.split()[-1] for row in self.execute(["nm", "-gU", str(self.plain)]).decode().splitlines()
-                   if "asan" not in row and "ubsan" not in row}
+        exports = sanitizer.symbols(self.execute, self.plain, exported=True)
         self.assertEqual(exports, {"_bw_process_guard", "_bw_start_reserve", "_bw_entry_output", "_bw_entry_observe", "_bw_entry_live"})
-        platform_names = {row.split()[-1] for row in self.execute(["nm", "-u", str(self.platform)]).decode().splitlines()}
-        self.assertFalse({n for n in platform_names if "asan" not in n and "ubsan" not in n})
+        self.assertFalse(sanitizer.symbols(self.execute, self.platform))
         self.assertEqual(next(row for row in (ROOT / "Makefile").read_text().splitlines() if row.startswith("PLAN_SOURCES =")),
                          "PLAN_SOURCES = src/main.c src/plan.c src/plan_io.c src/native.c")
-        self.assertLessEqual(sum(p.stat().st_size for p in (ROOT / "src").rglob("*") if p.suffix in (".c", ".h")), 100 * 1024)
-        for cap, names in ((16, ("trusted_start.c", "trusted_start.h", "entry_platform.c", "entry_native.c", "entry_openbsd.c", "entry_cli.c", "private_entry.h", "private_cli.h", "main.c", "private_limits.h", "private_start_material.h")),
+        self.assertLessEqual(sum(p.stat().st_size for p in (ROOT / "src").rglob("*") if p.suffix in (".c", ".h")), 256 * 1024)
+        for cap, names in ((24, ("trusted_start.c", "trusted_start.h", "entry_platform.c", "entry_native.c", "entry_openbsd.c", "entry_cli.c", "private_entry.h", "private_cli.h", "main.c", "private_limits.h", "private_start_material.h",
+            "install_entry.c", "install_platform.c", "private_install.h", "install_profile.h")),
             (18, ("auth_material.c", "auth_material.h", "private_start_material.h")),
             (18, ("signature_verify.c", "signature_verify.h", "signature_platform.c", "private_limits.h")),
             (8, ("auth_input.c", "auth_input.h")),

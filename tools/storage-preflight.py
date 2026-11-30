@@ -17,15 +17,22 @@ def reserve_bytes(total):
 
 
 def preflight(root):
-    output = root / '.tools'
     try:
-        output.mkdir(exist_ok=True)
-        roots = [output.resolve()]
-        if (root / 'bin').exists():
-            roots.append((root / 'bin').resolve())
-        if len({p.stat().st_dev for p in roots}) != 1:
+        roots = []
+        filesystems = []
+        for output in (root / '.tools', root / 'bin'):
+            try:
+                output.lstat()
+            except FileNotFoundError:
+                # Future output will be allocated on its parent filesystem.
+                filesystems.append(root)
+            else:
+                target = output.resolve(strict=True)
+                roots.append(target)
+                filesystems.append(target)
+        if len({path.stat().st_dev for path in filesystems}) != 1:
             raise ValueError('output roots on different filesystems require separate reviewed budgets')
-        disk = shutil.disk_usage(roots[0])
+        disk = shutil.disk_usage(filesystems[0])
         used = guard.allocated_bytes(roots)
         reserve = reserve_bytes(disk.total)
         problems = guard.check_capacity(used, disk.free, 2_000_000_000, 20_000_000_000, reserve)

@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from refusal_fixture import build_refusal
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / 'research/installed'
@@ -55,8 +56,7 @@ class InstalledTooling(unittest.TestCase):
         cls.lib.ip_valid.argtypes = [c.POINTER(Binding)]
         cls.lib.ip_same.argtypes = [c.POINTER(Binding), c.POINTER(Binding)]
         cls.stub = path / 'native-stub'
-        subprocess.run(flags + ['-DAUTH_INSTALLED', '-DAUTH_PLACEMENT', '-DAUTH_REVIEW',
-                       str(SOURCES / 'check.c'), '-o', str(cls.stub)], check=True)
+        build_refusal('installed', cls.stub)
 
     @classmethod
     def tearDownClass(cls):

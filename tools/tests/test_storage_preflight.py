@@ -43,8 +43,22 @@ class StoragePreflightTests(unittest.TestCase):
             with patch.object(self.tool.shutil, 'disk_usage', return_value=SimpleNamespace(total=40_000_000_000, free=10_000_000_000)):
                 self.assertEqual(self.tool.preflight(Path(td)), 0)
 
+    def test_clean_checkout_stays_clean(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            with patch.object(self.tool.shutil, 'disk_usage', return_value=SimpleNamespace(total=40_000_000_000, free=10_000_000_000)):
+                self.assertEqual(self.tool.preflight(root), 0)
+            self.assertEqual(list(root.iterdir()), [])
+
+    def test_dangling_output_refuses(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / 'bin').symlink_to(root / 'missing')
+            self.assertEqual(self.tool.preflight(root), 2)
+
     def test_direct_bootstrap_and_source_check_are_wired(self):
         self.assertIn('storage-preflight.py', (TOOLS / 'bootstrap-tools.py').read_text())
+        self.assertIn('storage-preflight.py', (TOOLS / 'bootstrap-openbsd-tools.py').read_text())
         self.assertIn('storage_guard.py', (TOOLS / 'check-repo.py').read_text())
 
     def test_make_default_is_preserved(self):
