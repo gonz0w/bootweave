@@ -4,8 +4,10 @@ import ctypes
 import hashlib
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+from refusal_fixture import build_refusal
 import placement_fixtures
 import native_fixtures
 from test_payload import archive, member
@@ -78,20 +80,30 @@ class PlacementTooling(unittest.TestCase):
         binary = self.directory / 'refusal'
         before = sorted(p.name for p in self.directory.iterdir())
         try:
-            subprocess.run(['cc', '-std=c99', '-Os', '-Wall', '-Wextra', '-Werror', '-pedantic',
-                            '-DAUTH_TEST', '-DAUTH_PLACEMENT',
-                            *[str(ROOT / 'research/payload' / p) for p in
-                              ('auth_native.c', 'placement_plan.c', 'placement_native.c', 'placement_check.c')],
-                            '-o', str(binary)], check=True, capture_output=True)
+            build_refusal('placement', binary)
             for args, status in (([], 77), (['$(touch forbidden)'], 2)):
                 r = subprocess.run([str(binary), *args], capture_output=True, timeout=3)
                 self.assertEqual(r.returncode, status)
                 self.assertEqual(r.stdout, b'')
                 self.assertEqual(r.stderr, b'Native placement checks require OpenBSD.\n')
-            for script in ('placement_build.sh', 'placement_run.sh'):
-                r = subprocess.run(['sh', str(ROOT / 'research/payload' / script)], capture_output=True, timeout=3)
-                self.assertEqual(r.returncode, 77)
-                self.assertEqual(r.stdout, b'')
+            with tempfile.TemporaryDirectory(prefix='placement-foreign-uname-') as foreign:
+                uname = Path(foreign) / 'uname'
+                uname.write_text(
+                    '#!/bin/sh\n'
+                    '[ "$#" -eq 1 ] && [ "$1" = -s ] || exit 2\n'
+                    "printf '%s\\n' Darwin\n"
+                )
+                uname.chmod(0o500)
+                for script in ('placement_build.sh', 'placement_run.sh'):
+                    command = ['/bin/sh', str(ROOT / 'research/payload' / script)]
+                    result = subprocess.run(command, env={'PATH': foreign}, capture_output=True, timeout=3)
+                    self.assertEqual(result.returncode, 77)
+                    self.assertEqual(result.stdout, b'')
+                    self.assertIn(b'requires OpenBSD.', result.stderr)
+                    if sys.platform.startswith('openbsd'):
+                        result = subprocess.run(command + ['unexpected-argument'],
+                                                env={'PATH': '/usr/bin:/bin'}, capture_output=True, timeout=3)
+                        self.assertEqual((result.returncode, result.stdout, result.stderr), (2, b'', b''))
             additional = sum((ROOT / 'research/payload' / p).stat().st_size for p in
                              ('placement.h', 'placement_plan.c', 'placement_native.c', 'placement_check.c'))
             self.assertLessEqual(additional, 65536)

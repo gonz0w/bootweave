@@ -71,13 +71,15 @@ It checks independently expected length/digest and an explicit pinned test key,
 then feeds the retained immutable payload bytes to the unchanged C inspector.
 The trusted host test harness supplies context and tool identities; there is no
 operator-selected key/path/command interface. Direct execution refuses without
-trusted context and rejects arguments. Run `make test-payload`; no new tool is
-downloaded or installed. Disposable signing keys exist only during owned tests
-and are removed afterward. Python is not an OpenBSD installer/runtime choice.
-Darwin DATA/RSS resource-limit calls are unavailable; child RSS is observed through
-wait4 and controller/test-process RSS through getrusage. Neither establishes kernel
-memory containment. Native auth, signer rotation/revocation, freshness/compatibility,
-privileged file-race resistance and extraction require further scoped evidence.
+trusted context and rejects arguments. The historical Darwin run used
+disposable signing keys and measured child and controller RSS.
+
+The OpenBSD research test wiring consumes a separately admitted sealed public
+corpus and pins the installed base verifier. See the
+[development prerequisites](../../docs/engineering/development.md) before
+running the authentication suite. Python is development tooling. Native
+authentication acceptance, signer rotation, freshness, privileged file-race
+resistance and extraction require further scoped evidence.
 
 The separately [accepted native authentication experiment](../../docs/research/payload-authentication-native-plan.md)
 has original C/base-libc research in auth_native.c and a fixed native supervisor.

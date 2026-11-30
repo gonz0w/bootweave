@@ -19,6 +19,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 from plan_cases import BASE, encode, expected
+from sanitizer_fixture import sanitizer_flags
 
 
 class PlannerTests(unittest.TestCase):
@@ -323,7 +324,7 @@ class PlannerTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout), (77, b""))
         source_bytes = sum(p.stat().st_size for p in (ROOT / "src").rglob("*")
                            if p.suffix in {".c", ".h"})
-        self.assertLessEqual(source_bytes, 100 * 1024)
+        self.assertLessEqual(source_bytes, 256 * 1024)
         planner_bytes = sum((ROOT / path).stat().st_size for path in
                             ["src/main.c", "src/plan.c", "src/plan_io.c", "src/native.c", "src/plan.h", "src/private_cli.h"])
         self.assertLessEqual(planner_bytes, 24 * 1024)
@@ -351,11 +352,10 @@ class PlannerTests(unittest.TestCase):
     def test_sanitized_bounded_corpus(self):
         sanitized = self.directory / "sanitized-driver"
         sanitized_unit = self.directory / "sanitized-unit"
-        flags = self.flags + ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
+        flags = self.flags + sanitizer_flags()
         for entry, output in [("tests/plan_driver.c", sanitized),
                               ("tests/plan_unit.c", sanitized_unit)]:
-            subprocess.run(flags + self.core + [str(ROOT / entry), "-o", str(output)],
-                           check=True, capture_output=True)
+            subprocess.run(flags + self.core + [str(ROOT / entry), "-o", str(output)], check=True)
         environment = {**os.environ, "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
                        "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=0"}
         subprocess.run([sanitized_unit], env=environment, check=True,

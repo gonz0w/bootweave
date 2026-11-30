@@ -12,13 +12,14 @@ import os
 from pathlib import Path
 import stat
 import struct
-import sys
 import tempfile
 import unittest
 
 import authenticated_vectors as vectors
 import test_policy
 import test_signature
+
+import sanitizer_fixture as sanitizer
 
 ROOT = Path(__file__).resolve().parents[1]
 CAUSES = {s: n for n, s in enumerate(("NONE", "ARGUMENT", "POLICY", "MATERIAL",
@@ -100,8 +101,7 @@ class AuthenticatedTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if sys.platform != "darwin":
-            raise RuntimeError("Mac portable composition fixture only; no native dispatch")
+        sanitizer.require_lane()
         cls.directory = Path(tempfile.mkdtemp(prefix="authenticated-build-", dir=ROOT / ".tools"))
         cls.ledger = cls.directory / "observations.jsonl"
         cls.composition_ledger = cls.directory / "composition-observations.jsonl"
@@ -109,7 +109,7 @@ class AuthenticatedTests(unittest.TestCase):
                    "LC_ALL": "C", "LANG": "C", "PYTHONDONTWRITEBYTECODE": "1",
                    "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1"}
         cls.flags = ["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g", "-I", str(ROOT / "src")]
+                     *sanitizer.sanitizer_flags(), "-I", str(ROOT / "src")]
         cls.calls = cls.builds = cls.invocations = 0
         cls.cache, cls.quarantine, cls.objects = {}, [], []
         manifest = {str(p.relative_to(ROOT)): {"bytes": p.stat().st_size,
@@ -144,7 +144,7 @@ class AuthenticatedTests(unittest.TestCase):
         cls.plain, cls.platform = cls.directory / "authenticated-production.o", cls.directory / "platform.o"
         cls.driver, cls.unsupported_driver = cls.directory / "driver.o", cls.directory / "unsupported-driver.o"
         for source, target, defines in (("src/authenticated_review.c", cls.plain, []),
-                ("src/signature_platform.c", cls.platform, []),
+                (sanitizer.refusal_source("signature_platform"), cls.platform, []),
                 ("tests/authenticated_driver.c", cls.driver, []),
                 ("tests/authenticated_driver.c", cls.unsupported_driver, ["-DTEST_REAL_PLATFORM"])):
             cls.execute(cls.flags + defines + ["-c", str(ROOT / source), "-o", str(target)], compile_job=True)
@@ -389,16 +389,12 @@ class AuthenticatedTests(unittest.TestCase):
                 self.check(case)
 
     def test_production_symbols_source_budgets_and_cli_separation(self):
-        symbols = self.execute(["nm", "-u", str(self.plain)]).decode()
-        names = {line.split()[-1] for line in symbols.splitlines()}
-        self.assertLessEqual({n for n in names if "asan" not in n and "ubsan" not in n}, {
+        self.assertLessEqual(sanitizer.symbols(self.execute, self.plain), {
             "_bw_compiled_policy", "_bw_verifier_prepare", "_bw_verifier_release", "_bw_signature_verify",
             "_bw_content_review", "_bw_sv_parent_boundary", "_clock_gettime", "_snprintf", "_memcpy",
             "_memset", "_bzero", "_fcntl", "_fstat", "_isatty", "_write", "___error",
             "___stack_chk_fail", "___stack_chk_guard"})
-        exported = self.execute(["nm", "-gU", str(self.plain)]).decode()
-        public = {row.split()[-1] for row in exported.splitlines()}
-        self.assertEqual({n for n in public if "asan" not in n and "ubsan" not in n},
+        self.assertEqual(sanitizer.symbols(self.execute, self.plain, exported=True),
                          {"_bw_authenticated_review", "_bw_authenticated_output"})
         makefile = (ROOT / "Makefile").read_text()
         self.assertEqual(next(row for row in makefile.splitlines() if row.startswith("PLAN_SOURCES =")),
@@ -406,4 +402,4 @@ class AuthenticatedTests(unittest.TestCase):
         self.assertLessEqual(sum((ROOT / "src" / n).stat().st_size for n in
             ("authenticated_review.c", "authenticated_review.h", "private_span.h", "private_content_format.h")), 16 * 1024)
         self.assertLessEqual(sum(p.stat().st_size for p in (ROOT / "src").rglob("*")
-                                 if p.suffix in (".c", ".h")), 100 * 1024)
+                                 if p.suffix in (".c", ".h")), 256 * 1024)

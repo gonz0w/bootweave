@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Mac-only finite byte fixture. No product callback, signer or filesystem API. */
+#ifdef __OpenBSD__
+#define _BSD_SOURCE
+#endif
 #include "content_review.h"
 #include "auth_input.h"
-#include <CommonCrypto/CommonDigest.h>
+#include "fixture_sha256.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,7 +30,7 @@ bw_policy_sha256(const unsigned char *data, size_t length, unsigned char out[32]
         if (data != expected_definition || length != expected_definition_length) span_identity = 0;
     } else if (data != expected_payload || length != expected_payload_length) span_identity = 0;
     if (hash_calls == fail_at) { memset(out, 0x5a, 32); return 0; }
-    return length <= BW_AUTH_PAYLOAD_MAX && CC_SHA256(data, (CC_LONG)length, out) == out;
+    return length <= BW_AUTH_PAYLOAD_MAX && fixture_sha256(data, length, out) == out;
 }
 #endif
 
@@ -184,10 +187,10 @@ main(int argc, char **argv)
     memset(&observation, 0xa5, sizeof(observation));
     memset(text, 0xa5, sizeof(text));
     memcpy(result_before, &observation, sizeof(observation)); memcpy(text_before, text, sizeof(text));
-    for (i = 0; i < 3; i++) CC_SHA256(inputs[i], (CC_LONG)lengths[i], before[i]);
+    for (i = 0; i < 3; i++) fixture_sha256(inputs[i], lengths[i], before[i]);
     result = bw_content_review(r, output, capacity, out);
     for (i = 0; i < 3; i++) {
-        CC_SHA256(inputs[i], (CC_LONG)lengths[i], after);
+        fixture_sha256(inputs[i], lengths[i], after);
         if (memcmp(before[i], after, 32)) immutable = 0;
     }
     if (memcmp(&original, &request, sizeof(request))) immutable = 0;

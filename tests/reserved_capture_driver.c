@@ -6,7 +6,7 @@
 #endif
 #include "auth_input.h"
 #include "auth_material.h"
-#include <CommonCrypto/CommonDigest.h>
+#include "fixture_sha256.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -187,7 +187,7 @@ static int zero(const void *bytes, size_t length) {
     const unsigned char *p = bytes; while (length--) if (*p++) return 0; return 1;
 }
 static void digest(const void *bytes, size_t length, unsigned char out[32]) {
-    if (CC_SHA256(bytes, (CC_LONG)length, out) != out) exit(93);
+    if (fixture_sha256(bytes, length, out) != out) exit(93);
 }
 static void hex(const unsigned char *bytes, size_t length) {
     while (length--) printf("%02x", *bytes++);

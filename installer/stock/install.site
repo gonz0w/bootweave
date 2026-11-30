@@ -1,0 +1,69 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
+# shellcheck disable=SC2329
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+unset ENV BASH_ENV CDPATH TRUSTED_PKG_PATH PKG_CACHE DEBUG_PKG_CACHE
+umask 077
+
+bw_env() { /usr/bin/env -i PATH="$PATH" LC_ALL=C "$@"; }
+bw_log() { bw_env /usr/bin/logger -t bootweave "bootstrap:$1:$2"; }
+bw_prepare() {
+    [ "$(/usr/bin/uname -sr)" = "OpenBSD 8.0" ] &&
+        [ "$(/usr/bin/id -u)" = 0 ] &&
+        [ -d /var/db/bootweave/packages ] &&
+        [ ! -L /var/db/bootweave/packages ] &&
+        /bin/mkdir /var/db/bootweave/bootstrap-attempt
+}
+bw_packages() {
+    printf '%s\n' @CHECKSUMS@ | /bin/sha256 -c 3<&- >/dev/null 2>&1 || return 1
+    bw_env PKG_PATH=/var/db/bootweave/packages LANG=C \
+        /usr/sbin/pkg_add -I @PACKAGES@ 3<&- >/dev/null 2>&1
+}
+bw_info() (
+    cd /var/empty && bw_env /usr/sbin/pkg_info "$@" 3<&- 2>/dev/null
+)
+bw_setup_identity() {
+    installed=$(bw_info -e "$setup_package") || return 1
+    [ "$installed" = "inst:$setup_package" ] || return 1
+    members=$(bw_info -qL "$setup_package") || return 1
+    printf '%s\n' "$members" | /usr/bin/grep -Fxq -- "$setup_path" || return 1
+    [ -f "$setup_path" ] && [ ! -L "$setup_path" ] || return 1
+    identity=$(/usr/bin/stat -f '%u:%g:%Lp:%l:%d:%i' "$setup_path") || return 1
+    case "$identity" in
+    0:0:500:1:*|0:0:555:1:*) ;;
+    *) return 1 ;;
+    esac
+    [ "$(/bin/sha256 -q "$setup_path")" = "$setup_sha256" ] || return 1
+    printf '%s\n' "$identity"
+}
+bw_setup() {
+    setup_sha256=@SETUP_SHA256@
+    setup_package=@SETUP_PACKAGE@
+    before=$(bw_setup_identity 7<&-) || return 1
+    bw_env LANG=C TZ=UTC \
+        "$setup_path" @SETUP_ARGUMENTS@ 3<&- >/dev/null 2>&1 || return 1
+    after=$(bw_setup_identity 7<&-) && [ "$before" = "$after" ]
+}
+bw_target() {
+    [ "$(/usr/bin/stat -f '%d:%i' <&3)" = "$target" ] &&
+        [ "$(/usr/bin/stat -f '%d:%i' /)" = "$target" ]
+}
+bw_bootstrap() (
+    target=$(/usr/bin/stat -f '%d:%i' <&3 7<&-) && bw_target 7<&- || return 1
+    bw_prepare 7<&- || { bw_log prepare failed 7<&-; return 1; }
+    bw_log packages started 7<&- || return 1
+    bw_packages 7<&- || { bw_log packages failed 7<&-; return 1; }
+    bw_target 7<&- || return 1
+    bw_log setup started 7<&- || return 1
+    bw_setup || { bw_log setup failed 7<&-; return 1; }
+    bw_target 7<&- || return 1
+    bw_log setup completed 7<&-
+)
+
+setup_path=@SETUP_PATH@
+[ -n "$setup_path" ] && ( : <&3 && : <&7 ) 2>/dev/null || exit 77
+case $(/sbin/sysctl -n kern.version 3<&- 7<&-) in
+*"(RAMDISK_CD)"*) bw_bootstrap ;;
+*) exit 77 ;;
+esac

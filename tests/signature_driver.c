@@ -290,7 +290,13 @@ int bw_v_kill(pid_t pid,int sig) {
 }
 
 #ifndef TEST_REAL_PLATFORM
-int bw_sv_supported(void) { return !is("unsupported"); }
+int bw_sv_supported(void) {
+#ifdef TEST_UNSUPPORTED_PLATFORM
+    return 0;
+#else
+    return !is("unsupported");
+#endif
+}
 int bw_sv_closefrom(int low) {
     int i;
     if(is("child-closefrom")) {errno=EINTR;return -1;}

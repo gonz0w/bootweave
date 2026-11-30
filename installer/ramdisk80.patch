@@ -1,0 +1,24 @@
+--- install.sub
++++ install
+@@ -3,0 +4,5 @@
++
++bw_stage() {
++	local reply
++	print -nu7 -- "$1" && read -ru7 reply && [[ $reply = "$1" ]] || exit 78
++}
+@@ -2427,6 +2432 @@
+-	if [[ -x /mnt/$MODE.site ]]; then
+-		if ! chroot /mnt /$MODE.site; then
+-			store_random
+-			err_exit "$MODE.site failed"
+-		fi
+-	fi
++	bw_stage S
+@@ -2628 +2628 @@
+-	install_sets
++	bw_stage B
+@@ -2860,0 +2861 @@
++bw_stage M
+@@ -2949 +2950 @@
+-install)	do_install;;
++install)	do_install; exit;;

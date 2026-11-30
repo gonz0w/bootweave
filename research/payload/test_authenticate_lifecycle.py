@@ -4,12 +4,58 @@ from contextlib import ExitStack
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import SimpleNamespace
+import os
 import signal
+import stat
+import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
 import authenticate as gate
+
+
+class RetainedAuthenticationWorkspaceTests(unittest.TestCase):
+    """Real owned public-canary files; no child, signing or cleanup substitute."""
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = Path(tempfile.mkdtemp(prefix='payload-auth-retention-tests-',
+                                              dir=gate.ROOT / '.tools'))
+
+    def test_retained_workspace_keeps_success_and_failure_bytes(self):
+        for name, fails in (('success', False), ('failure', True)):
+            path = self.directory / name
+            caught = False
+            try:
+                with gate._workspace(path) as owned:
+                    self.assertEqual(owned, path)
+                    self.assertEqual(stat.S_IMODE(owned.lstat().st_mode), 0o700)
+                    fd = os.open(owned / 'public-canary', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, 'wb') as output:
+                        output.write(b'nonsecret retained workspace witness')
+                    if fails:
+                        raise gate.Failure('signature')
+            except gate.Failure as error:
+                caught = True
+                self.assertTrue(fails)
+                self.assertEqual(error.category, 'signature')
+            self.assertEqual(caught, fails)
+            self.assertEqual((path / 'public-canary').read_bytes(), b'nonsecret retained workspace witness')
+            with self.assertRaises(gate.Failure):
+                with gate._workspace(path):
+                    self.fail('Existing retained workspace was reused')
+
+    def test_retained_workspace_rejects_escape_and_symlink_ancestry(self):
+        target = self.directory / 'owned'
+        target.mkdir(mode=0o700)
+        alias = self.directory / 'alias'
+        alias.symlink_to(target, target_is_directory=True)
+        for path in (Path('relative'), gate.ROOT / 'outside-tools', alias / 'scratch'):
+            with self.subTest(path=path), self.assertRaises(gate.Failure):
+                with gate._workspace(path):
+                    self.fail('Invalid retained path reached workspace')
+        self.assertEqual(list(target.iterdir()), [])
+        self.assertTrue(alias.is_symlink())
 
 
 class Stream:
@@ -56,35 +102,34 @@ class Process:
 
 
 class AuthenticationLifecycleTests(unittest.TestCase):
-    def test_permission_refusal_requires_complete_quiescent_observation(self):
-        for output, code, error, accepted in (
-                (b'4242 4242 Z\n9 9 S\n', 0, b'', True),
-                (b'9 9 S\n', 0, b'', False),
-                (b'4242 4242 Z\n4243 4242 S\n', 0, b'', False),
-                (b'incomplete\n', 0, b'', False),
-                (b'', 1, b'', False),
-                (b'4242 4242 Z\n', 0, b'denied', False)):
-            with self.subTest(output=output, code=code, error=error):
+    def test_permission_refusal_never_uses_an_observer_or_repairs_stop(self):
+        for error in (PermissionError(1, 'refused'), PermissionError(13, 'refused')):
+            with self.subTest(error=error.errno):
                 owner = gate._BornChild(Process([]), 4242, gate._WaitState())
-                with patch.object(gate.os, 'killpg', side_effect=PermissionError(1, 'refused')), \
-                     patch.object(gate.sys, 'platform', 'darwin'), \
-                     patch.object(gate.subprocess, 'run', return_value=SimpleNamespace(
-                         stdout=output, stderr=error, returncode=code)), \
+                with patch.object(gate.os, 'killpg', side_effect=error), \
+                     patch.object(gate.subprocess, 'run') as observer, \
                      patch.object(gate.os, 'wait4') as wait:
-                    if accepted:
-                        gate._stop_owned_group(owner)
-                        self.assertTrue(owner.wait.quiescent_after_permission_error)
-                    else:
-                        with self.assertRaises(PermissionError): gate._stop_owned_group(owner)
+                    with self.assertRaises(PermissionError): gate._stop_owned_group(owner)
+                    observer.assert_not_called()
                     wait.assert_not_called()
                 self.assertFalse(owner.wait.consumed)
+                self.assertEqual(owner.wait.stop_errno, error.errno)
 
-    def test_permission_observation_timeout_cannot_be_absence(self):
+    def test_permission_refusal_is_sticky_and_never_retried(self):
         owner = gate._BornChild(Process([]), 4242, gate._WaitState())
-        with patch.object(gate.os, 'killpg', side_effect=PermissionError(1, 'refused')), \
-             patch.object(gate.sys, 'platform', 'darwin'), \
-             patch.object(gate.subprocess, 'run', side_effect=gate.subprocess.TimeoutExpired('ps', .1)):
+        with patch.object(gate.os, 'killpg', side_effect=PermissionError(1, 'refused')) as stop, \
+             patch.object(gate.subprocess, 'run') as observer:
             with self.assertRaises(PermissionError): gate._stop_owned_group(owner)
+            gate._stop_owned_group(owner)
+            stop.assert_called_once_with(4242, signal.SIGKILL)
+            observer.assert_not_called()
+
+    def test_native_verifier_requires_separately_admitted_digest_before_open(self):
+        for digest in (None, '', '0'*63, 'not-a-digest'):
+            with self.subTest(digest=digest), patch.object(gate.os, 'open') as opened:
+                with self.assertRaises(gate.Failure):
+                    gate._pin(gate.VERIFIER, digest)
+                opened.assert_not_called()
 
     def run_injected(self, *, rss=1, selector_failure=False, conversion_failure=False,
                      lost_wait=False, interrupted=False, bad_stream=False):
@@ -142,10 +187,24 @@ class AuthenticationLifecycleTests(unittest.TestCase):
         self.assertFalse(any(item[0] == 'signal' for item in events[positions[0] + 1:]))
 
     def test_PAV_LC01_post_reap_resource_refusal_has_no_later_signal(self):
-        events, result, error = self.run_injected(rss=gate.CHILD_RSS_CAP + 1)
+        events, result, error = self.run_injected(rss=gate.CHILD_RSS_CAP // 1024 + 1)
         self.assertIsNone(result)
         self.assertEqual(error.category, 'resource')
         self.assert_no_signal_after_wait(events)
+
+    def test_OpenBSD_peak_rss_units_and_missing_values_preserve_consumed_wait(self):
+        for value in (1, gate.CHILD_RSS_CAP // 1024, None, 0, True, float('nan')):
+            owner = gate._BornChild(Process([]), 4242, gate._WaitState())
+            with self.subTest(rss=value), \
+                 patch.object(gate.os, 'wait4', return_value=(4242, 0, SimpleNamespace(ru_maxrss=value))), \
+                 patch.object(gate.os, 'killpg') as stop:
+                if type(value) is int and value > 0:
+                    self.assertEqual(gate._reap(owner), value*1024)
+                else:
+                    with self.assertRaises(gate.Failure): gate._reap(owner)
+                gate._stop_owned_group(owner)
+                self.assertTrue(owner.wait.consumed)
+                stop.assert_not_called()
 
     def test_PAV_LC02_conversion_failure_keeps_consumed_wait(self):
         events, result, error = self.run_injected(conversion_failure=True)

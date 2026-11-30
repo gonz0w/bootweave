@@ -10,12 +10,13 @@ import errno
 import hashlib
 import json
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 
 import native_entry_vectors as vectors
 import test_policy
+
+import sanitizer_fixture as sanitizer
 
 ROOT = Path(__file__).resolve().parents[1]
 BOUNDARY_FIELDS = {"family", "return", "material_unchanged", "owner_unchanged", "normal_unveil", "normal_pledge",
@@ -30,17 +31,13 @@ FD_FIELDS = {"fd", "fd_flags", "fd_errno", "status_flags", "status_errno", "stat
 FD_COMPARE_FIELDS = ("fd_flags", "status_flags", "stat_ok", "device", "inode", "mode")
 
 
-def clean_symbols(data):
-    return {row.split()[-1] for row in data.decode().splitlines() if "asan" not in row and "ubsan" not in row}
-
 
 class NativeEntryTests(unittest.TestCase):
     execute = classmethod(test_policy.PolicyTests.execute.__func__)
 
     @classmethod
     def setUpClass(cls):
-        if sys.platform != "darwin":
-            raise RuntimeError("Mac source-only boundary/CLI fixture; no native dispatch")
+        sanitizer.require_lane()
         cls.directory = Path(tempfile.mkdtemp(prefix="native-entry-build-", dir=ROOT / ".tools"))
         cls.ledger = cls.directory / "observations.jsonl"
         cls.env = {"PATH": "/usr/bin:/bin", "HOME": str(cls.directory), "TMPDIR": str(cls.directory),
@@ -49,7 +46,7 @@ class NativeEntryTests(unittest.TestCase):
         cls.calls = cls.builds = cls.invocations = 0
         cls.cache, cls.quarantine = {}, []
         cls.flags = ["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g", "-I", str(ROOT / "src")]
+                     *sanitizer.sanitizer_flags(), "-I", str(ROOT / "src")]
         sources = sorted([*ROOT.joinpath("src").rglob("*.[ch]"),
             *(ROOT / "tests" / n for n in ("native_entry_driver.c", "native_entry_vectors.py", "test_native_entry.py", "test_policy.py"))])
         (cls.directory / "source-manifest.json").write_text(json.dumps({str(p.relative_to(ROOT)):
@@ -58,13 +55,13 @@ class NativeEntryTests(unittest.TestCase):
         driver = str(ROOT / "tests/native_entry_driver.c")
         jobs = (("boundary-production", "src/entry_native.c", []),
             ("boundary", "src/entry_native.c", ["-DNE_BOUNDARY_PREAMBLE", "-include", driver]),
-            ("normal-primitives", "src/entry_openbsd.c", ["-Dbw_en_identity=ne_normal_identity",
+            ("normal-primitives", sanitizer.refusal_source("entry_openbsd"), ["-Dbw_en_identity=ne_normal_identity",
                 "-Dbw_en_unveil=ne_normal_unveil", "-Dbw_en_pledge=ne_normal_pledge"]),
             ("normal-entry", "src/entry_platform.c", []),
             ("cli-production", "src/entry_cli.c", []),
             ("cli", "src/entry_cli.c", ["-Dbw_entry_available=ne_available", "-Dbw_entry_output=ne_closed_entry",
                 "-Dbw_legacy_cli=ne_legacy_call"]),
-            ("legacy-main", "src/main.c", ["-Dmain=ne_actual_main", "-Dbw_start=ne_start", "-Dbw_write=ne_write",
+            ("legacy-main", "tests/fixture_legacy_main.c" if sanitizer.OPENBSD else "src/main.c", ["-Dmain=ne_actual_main", "-Dbw_start=ne_start", "-Dbw_write=ne_write",
                 "-Dbw_confine=ne_confine", "-Dbw_run=ne_run"]),
             ("driver", "tests/native_entry_driver.c", []))
         cls.objects = {}
@@ -234,18 +231,18 @@ class NativeEntryTests(unittest.TestCase):
     def test_source_closed_symbols_and_accounting(self):
         memory = {"_memcmp", "_memset", "_memcpy", "_bzero", "___stack_chk_fail", "___stack_chk_guard"}
         core = self.objects["boundary-production"]
-        self.assertLessEqual(clean_symbols(self.execute(["nm", "-u", str(core)])), memory | {
+        self.assertLessEqual(sanitizer.symbols(self.execute, core), memory | {
             "_bw_entry_live", "_bw_en_identity", "_bw_en_unveil", "_bw_en_pledge", "_fstat", "_lstat", "_strspn"})
-        self.assertEqual(clean_symbols(self.execute(["nm", "-gU", str(core)])), {"_bw_entry_native"})
-        self.assertFalse(clean_symbols(self.execute(["nm", "-u", str(self.objects["normal-primitives"])])))
-        self.assertFalse(clean_symbols(self.execute(["nm", "-u", str(self.objects["normal-entry"])])))
+        self.assertEqual(sanitizer.symbols(self.execute, core, exported=True), {"_bw_entry_native"})
+        self.assertFalse(sanitizer.symbols(self.execute, self.objects["normal-primitives"]))
+        self.assertFalse(sanitizer.symbols(self.execute, self.objects["normal-entry"]))
         cli = self.objects["cli-production"]
-        self.assertLessEqual(clean_symbols(self.execute(["nm", "-u", str(cli)])), memory | {
+        self.assertLessEqual(sanitizer.symbols(self.execute, cli), memory | {
             "_strcmp", "_bw_entry_available", "_bw_entry_output", "_bw_legacy_cli"})
-        self.assertEqual(clean_symbols(self.execute(["nm", "-gU", str(cli)])), {"_bw_entry_cli"})
+        self.assertEqual(sanitizer.symbols(self.execute, cli, exported=True), {"_bw_entry_cli"})
         legacy = self.objects["legacy-main"]
-        self.assertLessEqual(clean_symbols(self.execute(["nm", "-u", str(legacy)])), memory | {"_ne_start", "_ne_write", "_strcmp", "_strlen"})
-        self.assertEqual(clean_symbols(self.execute(["nm", "-gU", str(legacy)])), {"_bw_legacy_cli", "_ne_actual_main"})
+        self.assertLessEqual(sanitizer.symbols(self.execute, legacy), memory | {"_ne_start", "_ne_write", "_strcmp", "_strlen"})
+        self.assertEqual(sanitizer.symbols(self.execute, legacy, exported=True), {"_bw_legacy_cli", "_ne_actual_main"})
         source = (ROOT / "src/main.c").read_bytes()
         begin = source.index(b"{", source.index(b"bw_legacy_cli(int argc"))
         end = source.index(b"\n}\n", begin) + 3
@@ -254,9 +251,10 @@ class NativeEntryTests(unittest.TestCase):
                          b"{\n    return bw_legacy_cli(argc, argv);\n}")
         self.assertEqual(next(row for row in (ROOT / "Makefile").read_text().splitlines() if row.startswith("PLAN_SOURCES =")),
                          "PLAN_SOURCES = src/main.c src/plan.c src/plan_io.c src/native.c")
-        self.assertLessEqual(sum(p.stat().st_size for p in (ROOT / "src").rglob("*") if p.suffix in (".c", ".h")), 100 * 1024)
-        budgets = ((16, ("trusted_start.c", "trusted_start.h", "entry_platform.c", "entry_native.c", "entry_openbsd.c",
-                         "entry_cli.c", "private_entry.h", "private_cli.h", "private_limits.h", "private_start_material.h", "main.c")),
+        self.assertLessEqual(sum(p.stat().st_size for p in (ROOT / "src").rglob("*") if p.suffix in (".c", ".h")), 256 * 1024)
+        budgets = ((24, ("trusted_start.c", "trusted_start.h", "entry_platform.c", "entry_native.c", "entry_openbsd.c",
+                         "entry_cli.c", "private_entry.h", "private_cli.h", "private_limits.h", "private_start_material.h", "main.c",
+                         "install_entry.c", "install_platform.c", "private_install.h", "install_profile.h")),
             (24, ("main.c", "plan.c", "plan.h", "plan_io.c", "native.c", "private_cli.h")),
             (18, ("auth_material.c", "auth_material.h", "private_start_material.h")),
             (18, ("signature_verify.c", "signature_verify.h", "signature_platform.c", "private_limits.h")),

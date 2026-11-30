@@ -14,6 +14,7 @@ import tempfile
 import termios
 import time
 import unittest
+from refusal_fixture import build_refusal
 from test_placement import Plan
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -210,11 +211,7 @@ class ReviewTooling(unittest.TestCase):
         r = subprocess.run([str(self.driver), '$(touch forbidden)'], capture_output=True)
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, b'', b''))
         binary = self.directory/'refusal'
-        subprocess.run(['cc', '-std=c99', '-Os', '-Wall', '-Wextra', '-Werror', '-pedantic',
-                        '-DAUTH_TEST', '-DAUTH_PLACEMENT', '-DAUTH_REVIEW',
-                        *[str(ROOT/'research/payload'/p) for p in ('auth_native.c', 'placement_plan.c',
-                           'placement_native.c', 'placement_check.c', 'review.c', 'review_native.c')],
-                        '-o', str(binary)], check=True, capture_output=True)
+        build_refusal('review', binary)
         r = subprocess.run([str(binary)], capture_output=True)
         self.assertEqual(r.returncode, 77)
         self.assertEqual(r.stdout, b'')
