@@ -58,10 +58,25 @@ class InstallerTests(unittest.TestCase):
             "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
             *sanitizer_fixture.sanitizer_flags(), "-I", str(ROOT / "src"),
         ]
-        src = [str(ROOT/"src"/n) for n in ("install_profile.c", "install_plan.c", "install_executor.c", "install_entry.c")]
-        cls.driver, cls.normal = cls.directory/"modeled", cls.directory/"normal"
-        for binary, extra in [(cls.driver, []), (cls.normal, ["-DBWI_NORMAL", str(ROOT/"src/install_platform.c")])]:
-            cls.execute(cls.flags+extra+src+[str(ROOT/"tests/install_driver.c"), "-o", str(binary)], compile_job=True)
+
+        def compile_unit(source, output, *defines):
+            obj = str(cls.directory / output)
+            cls.execute(cls.flags + [*defines, "-c", str(source), "-o", obj], compile_job=True)
+            return obj
+
+        # Only the driver selects BWI_NORMAL. Keep both entry points and
+        # link the real refusal platform into the normal variant alone.
+        common = [compile_unit(ROOT / "src" / (name + ".c"), name + ".o")
+                  for name in ("install_profile", "install_plan", "install_executor", "install_entry")]
+        driver = ROOT / "tests/install_driver.c"
+        cls.driver = cls.directory / "modeled"
+        modeled = compile_unit(driver, "modeled_driver.o")
+        cls.execute(cls.flags + common + [modeled, "-o", str(cls.driver)], compile_job=True)
+
+        cls.normal = cls.directory / "normal"
+        platform = compile_unit(ROOT / "src/install_platform.c", "install_platform.o", "-DBWI_NORMAL")
+        normal = compile_unit(driver, "normal_driver.o", "-DBWI_NORMAL")
+        cls.execute(cls.flags + [platform] + common + [normal, "-o", str(cls.normal)], compile_job=True)
         paths = [*ROOT.joinpath("src").glob("*.[ch]"),ROOT/"tests/install_driver.c",Path(__file__),ROOT/"tests/test_policy.py",
                  ROOT/"tests/sanitizer_fixture.py"]
         manifest = {str(p.relative_to(ROOT)): {"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in paths}
