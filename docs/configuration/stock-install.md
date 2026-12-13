@@ -17,11 +17,12 @@ Installation overwrites the confirmed disk. Use a disposable target.
    and ramdisk assembly.
 2. Authenticate the stock installer ISO and the six stock files against the
    OpenBSD release signature. Obtain the complete local package dependency
-   closure and verify each package with its intended publisher key. In the
-   consumer's build code, call `tools.stock_site.site_set` with the package
-   bytes, independently supplied digests, trust domains, root package, and
-   reviewed setup entry. Supply the independently pinned consumer public key
-   for a fresh target. Write the returned archive bytes to a new `site80.tgz`.
+   closure and verify each package with its intended publisher key. Use the
+   [archive indexer build example](author-guide.md#build-the-archive-indexer-site)
+   or call `tools.stock_site.site_set` from your reviewed build code. Supply
+   the package bytes, independent digests, trust domains, root package, setup
+   entry and independently pinned consumer public key. Keep the resulting
+   `site80.tgz` as `$site_archive` for the next step.
    Supervised commissioning requires a setup entry that implements the target
    grant and completion exchange. The [site contract](../design/stock-installer-source.md)
    describes the inputs, including the example's placeholder digest.
