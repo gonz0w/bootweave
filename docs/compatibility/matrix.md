@@ -1,5 +1,22 @@
 # Compatibility and evidence
 
+## Stock installer
+
+The [8.0 amd64 BIOS procedure](../configuration/stock-install.md) uses one
+blank 16 GiB IDE disk in an offline VM. These results apply to the recorded
+inputs. Physical hardware, other firmware and other consumer packages need
+their own evidence.
+
+| Check | Observation |
+| --- | --- |
+| [Native stock gate](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264534783) | 27 focused checks passed at `04911ce`. |
+| [Reference install](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264603727) | The install from `cc41b7e` completed stock installation, signed package installation and commissioning. |
+| [Cold boot and restart](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7265133204) | The installed compiler returned the expected reply on both boots. Configuration persisted. Both kernel relinks and checksum checks passed after the [earlier interrupted relinks](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264789989). |
+| [Partial install](https://github.com/gonz0w/bootweave/issues/96#approved-reference-install-reached-setup-and-refused-archive-ownership) | Setup refused incorrect ownership after package installation. [Recovery](../configuration/stock-install.md#recover-from-a-partial-install) requires corrected inputs and fresh target confirmation. |
+| [Separate aggregate run](https://github.com/gonz0w/bootweave/pull/118#issuecomment-7266505895) | OpenBSD `make verify` on `70356b7` passed 277 tests with three skips. The merged tree at `4c9625f` matches that candidate. |
+
+## Earlier components and experiments
+
 | Capability | Evidence | Status |
 |---|---|---|
 | Local repository foundation | macOS ARM64, 14 regressions, lint/content/secret checks | Host checks passed; native unqualified |
@@ -14,7 +31,7 @@
 | Internal unauthenticated content review | [Scoped design](../design/content-review.md), [portable evidence](../testing/content-review-host.md), eight groups and186 invocations | Real policy/digest binding, complete same-span archive inspection and deterministic eighteen-line report/model passed with the separate Mac adapter. All21 aliases, output/NUL bounds and stale/partial-state refusal checked with address/UB instrumentation. Signature authentication is explicitly unestablished; no production CLI, effect authority or native qualification. |
 | Internal fused authenticated review | [Scoped source contract](../design/authenticated-composition.md), [portable evidence](../testing/authenticated-composition-host.md), nine groups and107 driver cases | Own real preparation and fixed signature orchestration precede real same-span policy/hash/structure review and complete memory publication. All15 aliases, original deadlines, late clearing, once-only ownership and final-boundary refusals passed with the inert fixed exec double. No CLI, actual native cryptographic/confinement qualification, selected target or operation authority. |
 | Internal process-guard prerequisite | [Trusted entry/output design](../design/trusted-entry-output.md), [portable evidence](../testing/trusted-start-host.md), two groups and 149 independent cases | Fixed identity, six lower-preserving resource limits, signal dispositions/masks, inactive inherited timers, REAL15/PROF4 arm/readback and once-only partial refusal passed with syscall modeling. The separately linked normal Mac adapter refused without state changes. Earlier fixture metadata failure is preserved. The CLI remains unlinked; original capture/cancellation continuity, complete output and native resource/timer/confinement qualification remain gated. |
-| Read-only project planner | [Scoped PRD/EDD/Test Design](../design/project-plan.md), [accepted ADR 0003](../adr/0003-read-only-project-planner.md) | Accepted base-C/version-1 read-only entry point; [host evidence](../testing/project-plan-host.md). **5,882 required native checks**, full serial/VGA plans, independent 85-entry/81-file readback and exact guest cleanup passed on the bounded OpenBSD 7.9 amd64 BIOS/TCG fixture. [Accepted trace method](../testing/project-plan-trace-amendment.md) uses source-correlated test companions; production keeps all original limits. [Actual evidence](../testing/project-plan-native-progress.md) preserves earlier failures. Automatic approval review requires explicit approval for host fixture disposal; those bytes are preserved and delivery remains draft. No broader installer/hardware qualification. |
+| Read-only project planner | [Scoped PRD/EDD/Test Design](../design/project-plan.md), [accepted ADR 0003](../adr/0003-read-only-project-planner.md) | Accepted base-C/version-1 read-only entry point; [host evidence](../testing/project-plan-host.md). **5,882 required native checks**, full serial/VGA plans, independent 85-entry/81-file readback and exact guest cleanup passed on the bounded OpenBSD 7.9 amd64 BIOS/TCG fixture. [Accepted trace method](../testing/project-plan-trace-amendment.md) uses source-correlated test companions; production keeps all original limits. [Actual evidence](../testing/project-plan-native-progress.md) preserves earlier failures. [Host disposal and independent absence](../testing/project-plan-native-progress.md#final-approved-host-disposal-and-authority-ended) completed under separate approval. No broader installer/hardware qualification. |
 | Payload archive inspection | [Accepted host spike](../research/payload-inspection-spike.md), [host evidence](../research/payload-host-evidence.md), twelve groups including raw directory-alias fields, native-tool host refusal and frozen fixture binding | Host framing/path/type/bounds and failure checks passed; distinct directory aliases checked on host only; extraction/payload trust unqualified |
 | Native payload component | [Accepted scope](../research/payload-native-plan.md), [native evidence](../research/payload-native-evidence.md) | 7.9 amd64 dynamic/static builds, 90 checks each on serial/keyboard-VGA, exact flags/TTY restoration and disposal observed; distinct on-wire directory alias coverage, trust/extraction/runtime adoption remain unqualified |
 | Payload authentication orchestration | [Accepted host scope](../research/payload-authentication-spike.md), [host evidence](../research/payload-authentication-host-evidence.md), eight groups | Synthetic explicit-key signatures, expected identity and retained-byte inspection checked on macOS; native/privileged trust, compatibility/freshness and extraction remain unqualified |
@@ -27,18 +44,17 @@
 | Read-only storage probe research | [Native evidence](../research/storage-probe-native-evidence.md) and [scoped amendment](../research/storage-probe-spike.md) | Native static build/44 validator cases; serial diskless rejection; serial/VGA read-only 8 GiB acceptance and 2 GiB rejection under accepted virtio scope; no installer qualification |
 | ANSI/serial/plain-text renderer | [Research plan](../research/text-ui-runtime-plan.md) and [ramdisk source findings](../research/ramdisk-ui-source-findings.md); no custom renderer runs | Proposed; unqualified |
 | Confirmed stock handoff research | [Accepted scope](../research/installer-handoff-spike.md), [earlier stop](../research/installer-handoff-stopped-evidence.md), [corrected native evidence](../research/installer-handoff-native-evidence.md) | Host checks; native static build/pure tests, 19 PTY cases, 19 serial/VGA rejections, two verified stock installs/offline OS boots, partial-state checks and disposal passed; VGA shutdown interrupted background kernel relink, subsequent kernel unqualified; bounded research only |
-| Stock installer integration | [Bounded research plan](../research/installer-integration-plan.md) | Production integration proposed; unqualified |
-| Disk operations, service bootstrap, recovery | Requirements only | Unimplemented |
+| Early stock integration research | [Bounded research plan](../research/installer-integration-plan.md) | Superseded for first delivery by the [stock path](#stock-installer) above. |
 
 Update this record with actual source-bound results; do not turn inherited project
 qualification or an OpenBSD cross-build into framework support claims.
 
 OpenBSD 7.9 release [source/media signature and checksum evidence](../design/native-profile/release-input-evidence.md)
-is host artifact verification under accepted ADR 0002; boot/runtime remains unqualified.
+is host artifact verification under accepted ADR 0002.
 
 The [first guest attempt](../design/native-profile/startup-failure.md) failed during
-QEMU read-only IDE device initialization, before guest CPU execution. OpenBSD boot
-remains unqualified; the owned fixture was checked unchanged and removed.
+QEMU read-only IDE device initialization, before guest CPU execution. The owned
+fixture was checked unchanged and removed.
 
 The [diskless follow-up](../design/native-profile/diskless-evidence.md) reached the stock
 VGA menu. The first serial selection missed the boot prompt; the

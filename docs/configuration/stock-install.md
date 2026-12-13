@@ -1,11 +1,12 @@
 # Build and try the stock installer
 
-This is the qualification procedure for Bootweave's first installer. It uses an
-offline OpenBSD 8.0 amd64 BIOS VM, one blank 16 GiB IDE disk (`wd0`), and
-read-only optical media. Use the stock keyboard console or a serial terminal.
-The consumer supplies the signed packages, reviewed setup executable, private
-installation inputs and a local smoke check. Release acceptance is tracked in
-[#96](https://github.com/gonz0w/bootweave/issues/96).
+The [reference installation](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264603727)
+used an offline OpenBSD 8.0 amd64 BIOS VM, one blank 16 GiB IDE disk (`wd0`)
+and read-only optical media. Use the stock keyboard console or a serial terminal.
+The consumer supplies signed packages, a reviewed setup executable, private
+installation inputs and a local smoke check. Review the
+[results and limits](../compatibility/matrix.md#stock-installer) before starting.
+Installation overwrites the confirmed disk. Use a disposable target.
 
 ## Build the two installation inputs
 
@@ -16,11 +17,12 @@ installation inputs and a local smoke check. Release acceptance is tracked in
    and ramdisk assembly.
 2. Authenticate the stock installer ISO and the six stock files against the
    OpenBSD release signature. Obtain the complete local package dependency
-   closure and verify each package with its intended publisher key. In the
-   consumer's build code, call `tools.stock_site.site_set` with the package
-   bytes, independently supplied digests, trust domains, root package, and
-   reviewed setup entry. Supply the independently pinned consumer public key
-   for a fresh target. Write the returned archive bytes to a new `site80.tgz`.
+   closure and verify each package with its intended publisher key. Use the
+   [archive indexer build example](author-guide.md#build-the-archive-indexer-site)
+   or call `tools.stock_site.site_set` from your reviewed build code. Supply
+   the package bytes, independent digests, trust domains, root package, setup
+   entry and independently pinned consumer public key. Keep the resulting
+   `site80.tgz` as `$site_archive` for the next step.
    Supervised commissioning requires a setup entry that implements the target
    grant and completion exchange. The [site contract](../design/stock-installer-source.md)
    describes the inputs, including the example's placeholder digest.
@@ -114,7 +116,7 @@ Record the last successful stage and the supervisor result. For example, an
 earlier reference install authenticated and added the consumer package, then
 setup refused because protected site inputs had the build user's UID and GID.
 The package and stock files were already present on the target. The required
-ownership for those inputs was root:wheel. [Observed failure](https://github.com/gonz0w/bootweave/issues/96)
+ownership for those inputs was root:wheel. [Observed failure](https://github.com/gonz0w/bootweave/issues/96#approved-reference-install-reached-setup-and-refused-archive-ownership)
 
 Sync and halt the guest when possible. Retain the stopped partial disk and the
 media identities. If shutdown or completion was uncertain, record that explicitly.

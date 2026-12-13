@@ -40,9 +40,11 @@ tool provenance and package signatures separately. Tool provisioning is an
 authorized operation on the disposable target. The existing Mac/Linux bootstrap
 and portable `make check lint secrets` retain their checkout-local tool paths.
 
-`make check-stock-metadata` runs the portable stock assembly and metadata cases.
+`make check-stock-metadata` runs the portable stock assembly and metadata cases,
+including the in-memory [author example](../configuration/author-guide.md#build-the-archive-indexer-site).
 `make test-stock` runs the complete stock test modules on OpenBSD, including
-the entry, confirmation, package setup and failure cases. For #96, run
+the author command, archive publication, entry, confirmation, package setup
+and failure cases. For #96, run
 `make verify-stock` on the clean OpenBSD 8.0 amd64 candidate. It validates the
 native tools, checks source and shell scripts, builds the static stock supervisor,
 runs those modules and scans for secrets. Record the exact media, separate

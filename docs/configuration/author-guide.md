@@ -1,20 +1,85 @@
 # Installer author guide
 
-Status: Read-only metadata planner implemented; native qualification pending.
-The broader installation profile/extension format remains a separate design.
+## Package a project for the stock installer
+
+Start with the [OpenBSD 8.0 stock guide](stock-install.md). Your build supplies
+authenticated package bytes, independent digests, trust domains, a root package
+and the pinned public key for consumer packages. For supervised commissioning,
+include the reviewed setup entry from that package. See the
+[site assembly contract](../design/stock-installer-source.md) for the exact
+inputs to `tools.stock_site.site_set`.
+
+### Build the archive indexer site
+
+Run the [example](../../examples/stock-site/build.py) from the checkout root
+as an unprivileged user in the OpenBSD 8.0 amd64 development environment.
+The [reviewed template](../../examples/stock-site/archive-indexer.json) fixes
+the root package, setup path and arguments. The command replaces its placeholder
+setup digest in memory. To adapt the example, review those fields and the
+setup executable in your consumer's own build code.
+
+Supply your own authenticated packages. This example assumes a consumer package
+named `archive-indexer-1.0.tgz` with a single OpenBSD dependency,
+`libsample-1.0.tgz`. The names are illustrative. Bootweave does not ship
+these packages. Use `--consumer` or `--openbsd` once per package according
+to its publisher. Omit `--openbsd` if the package has no such dependencies.
+The setup executable must implement the [target grant and completion exchange](../design/stock-installer-source.md#pre-write-stock-supervisor).
+
+Set `inputs` to the absolute path of a protected directory containing the
+verified packages and the consumer's public package key. Use regular files
+and keep the inputs and directories unchanged during assembly. Supply four
+lowercase SHA-256 values from independent trusted records for the two exact
+package archives, the public key file and the reviewed setup executable.
+Do not derive the expected values from the files being checked. Keep private
+keys and secrets out of this command.
+
+Set `out` to a fresh absolute directory name under a private parent outside
+the checkout. Allow memory for the packages and generated archive, and space
+for the archive on a filesystem that supports hard links. Check the build
+[storage budget](../engineering/storage-retention.md) before assembly.
+
+```sh
+mkdir -m 700 "$out" &&
+python3.14 -IB examples/stock-site/build.py \
+    --consumer "$inputs/archive-indexer-1.0.tgz" "$indexer_sha256" \
+    --openbsd "$inputs/libsample-1.0.tgz" "$libsample_sha256" \
+    --key "$inputs/indexer-pkg.pub" "$public_key_sha256" \
+    --setup-sha256 "$setup_sha256" "$out"
+```
+
+On success the command prints the package count, archive size and SHA-256.
+Set `site_archive="$out/site80.tgz"` and compare `sha256 -q "$site_archive"`
+with that result. Keep the exact bytes for the companion manifest in
+[step 3 of the stock build](stock-install.md#build-the-two-installation-inputs).
+The companion signature, native package authentication and installed setup
+checks remain necessary. Check application behavior and state after cold
+boot and restart.
+
+On refusal, stop before signing. Check the package names, required dependencies,
+publisher assignments, setup declaration and all pins. The command stages the
+complete archive privately and cannot replace an existing `site80.tgz`.
+If interrupted or publication fails, preserve the directory for inspection.
+A staging file or even a complete linked archive may remain. Correct the cause
+and use a new directory. Never assume a leftover file is the approved output.
+
+To exercise this example without real packages, run
+`make check-stock-metadata` for synthetic in-memory assembly or `make test-stock`
+on the authorized OpenBSD development target for the command and file checks.
+Neither test signs or installs the example.
 
 ## Read-only metadata quick start
 
-Build with `make build`. On OpenBSD, as a normal unprivileged user, run:
+The earlier planner accepts OpenBSD 7.9 metadata. Its output cannot drive
+the 8.0 installation. See the [native results and limits](../testing/project-plan-native-progress.md)
+for the tested amd64 BIOS profile.
+
+From the repository root in an [authorized OpenBSD environment](../engineering/development.md),
+build with `make build`. Save the example below as `project.json`, then run as
+an unprivileged user.
 
 ```sh
 bin/bootweave plan < project.json
 ```
-
-Native support has not yet been qualified. The normal macOS/Linux build supports
-`--help` and `--version`, but refuses `plan` with exit 77. `make test-plan` uses a
-separate private portable harness; it does not enable production planning on hosts.
-No package or runtime interpreter is needed by the C executable.
 
 An example `project.json` definition is:
 
@@ -94,6 +159,7 @@ The intended future quick start must include a fully working generic profile,
 reference documentation, migration rules and troubleshooting after its design is
 accepted. Do not copy speculative configuration snippets into production tooling.
 
-See the proposed [project trust design](../design/project-trust/PRD.md) for broader
-requirements, privilege boundaries and Test Design. Only the read-only planner's
-metadata syntax is adopted; installation profile syntax is still undecided.
+The [project trust design](../design/project-trust/PRD.md) describes broader
+requirements and privilege boundaries. The planner's JSON syntax and the
+stock build API serve different purposes. Neither defines a general-purpose
+installation profile language.

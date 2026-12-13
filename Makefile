@@ -57,10 +57,11 @@ test:
 	$(DEV_TOOL) python -m unittest discover -s tools/tests -v
 
 test-stock:
-	$(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site tools.tests.test_stock_media tools.tests.test_ramdisk_phase -v
+	$(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site tools.tests.test_stock_example tools.tests.test_stock_media tools.tests.test_ramdisk_phase -v
 
 check-stock-metadata:
 	$(PORTABLE_PYTHON) -B -m unittest -v \
+	    tools.tests.test_stock_example.ExampleMetadataTests \
 	    tools.tests.test_package_closure.PackageClosureTests \
 	    tools.tests.test_stock_site.StockSiteTests.test_separately_pinned_consumer_public_key \
 	    tools.tests.test_stock_site.StockSiteTests.test_measured_deterministic_stock_bootstrap \
