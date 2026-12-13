@@ -59,6 +59,19 @@ acknowledgement, child exits and cleanup with unprivileged stand-ins. These
 tests use local sockets and a scratch directory. Real disk identity, descriptor
 transfer and package commissioning require separate installation evidence.
 
+The [stock console experiment](https://github.com/gonz0w/bootweave/issues/4#issuecomment-7680276289)
+uses an unprivileged pseudo-terminal. Run `make test-stock` on OpenBSD as
+the test user. Each `console` record reports the prompt width, visible cues,
+exit status, elapsed time, captured bytes and peak child memory. Exit 79
+reaches an inert target stub. Exit 78 refuses input. The interrupt case ends
+by signal. The test stops on a changed prompt, unexpected outcome, changed
+terminal settings or exceeded limit. Keep the first failure for review.
+
+A passing test describes the current prompt. Read the cue flags separately.
+A false value means the instruction is missing or the line exceeds the
+configured width. A pseudo-terminal cannot establish actual screen wrapping,
+keyboard behavior or serial readability.
+
 For the deferred nine-suite campaign in #123, use
 `make test-sanitizer-ubsan` on OpenBSD and `make test-sanitizer-asan` on
 the admitted Darwin guest. Record compiler, tree, results and teardown for each.
