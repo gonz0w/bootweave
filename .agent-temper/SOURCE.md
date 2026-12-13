@@ -2,9 +2,9 @@
 
 Repository: https://github.com/gonz0w/agent-temper
 
-Revision: `38582d6f08504a82b5990ce83a1aad30357828cb`
+Revision: `94c09a95c1915c4cf07f81e98971f60e7767a2d2`
 
-Source: https://github.com/gonz0w/agent-temper/tree/38582d6f08504a82b5990ce83a1aad30357828cb
+Source: https://github.com/gonz0w/agent-temper/tree/94c09a95c1915c4cf07f81e98971f60e7767a2d2
 
 Local selection: [project policy](../PROJECT.md); only Codex is selected.
 Historical routing update: https://github.com/gonz0w/bootweave/issues/105
@@ -29,7 +29,7 @@ Current modular-policy adoption: https://github.com/gonz0w/bootweave/issues/109.
 checker are outside this immutable bundle. This adoption preserves existing local
 requirements, historical decisions and all five role files. CI is unchanged.
 
-Tree: `41a8ecb69ec2a0f765b74a4ea1f823d9b3c36f61`
+Tree: `3fefeaff939c5d05cc1c61a71ba19f209648c595`
 
 Earlier guidance refresh: https://github.com/gonz0w/bootweave/issues/113
 
@@ -44,3 +44,5 @@ Current template refresh: https://github.com/gonz0w/bootweave/issues/119
 Step-specific guidance adoption: https://github.com/gonz0w/bootweave/issues/121.
 
 Engineering and verification guidance adopted through https://github.com/gonz0w/bootweave/issues/124.
+
+Phase 2 workflow and verification guidance adopted through https://github.com/gonz0w/bootweave/issues/129.
