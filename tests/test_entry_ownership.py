@@ -89,6 +89,10 @@ class EntryOwnershipTests(unittest.TestCase):
             cls.execute(cls.flags + defines + ["-c", str(ROOT / "src" / source), "-o", str(target)], compile_job=True)
             if name != "guard-production":
                 cls.objects.append(str(target))
+        # Compile the shared driver once. Each launcher call has its own
+        # fixed work deadline, including the two separate policy links.
+        driver_object = cls.directory / "entry_ownership_driver.o"
+        cls.execute(cls.flags + ["-c", driver, "-o", str(driver_object)], compile_job=True)
         cls.valid = authenticated_vectors.valid_cases()[0]
         cls.content_refusal = dict(content_vectors.structure_cases()[0], signature=authenticated_vectors.SIGNATURE)
         # Exactly two compiled immutable policies: ordinary viewer and a pinned
@@ -101,7 +105,10 @@ class EntryOwnershipTests(unittest.TestCase):
             path = cls.directory / ("policy-" + label + ".c")
             path.write_text(source)
             binary = path.with_suffix("")
-            cls.execute(cls.flags + cls.objects + [driver, str(path), "-o", str(binary)], compile_job=True)
+            policy_object = path.with_suffix(".o")
+            cls.execute(cls.flags + ["-c", str(path), "-o", str(policy_object)], compile_job=True)
+            cls.execute(cls.flags + cls.objects + [str(driver_object), str(policy_object),
+                        "-o", str(binary)], compile_job=True)
             cls.cache[label] = binary
 
     def run_case(self, case):

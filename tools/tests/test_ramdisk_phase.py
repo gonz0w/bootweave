@@ -47,16 +47,50 @@ class RamdiskPhaseTests(unittest.TestCase):
                         os.close(slave)
                         os.close(master)
 
-    def exchange(self, reply):
+    def test_supervisor_phase_order_and_completion(self):
+        # Each failure must stop at the expected operation. In particular,
+        # failed setup must never acknowledge the installer's final S.
+        path = "open media sets site before grant granted after acknowledged installed".split()
+        # Most faults occur in the named operation. Protocol faults instead
+        # identify the last operation allowed before the peer must be refused.
+        cases = {name: name for name in path}
+        cases.update({"order": "open", "early": "before", "wrong": "granted",
+                      "release-media": "installed", "release-target": "installed",
+                      "success": "installed"})
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "protocol"
+            subprocess.run(["/usr/bin/cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                            ROOT / "tests/stock_protocol.c", "-o", binary],
+                           cwd=work, check=True, timeout=90)
+            for scenario, last in cases.items():
+                with self.subTest(scenario=scenario):
+                    master, slave = os.openpty()
+                    try:
+                        os.write(master, b"install wd0\n")
+                        result = subprocess.run([binary, scenario], cwd=work, stdin=slave,
+                                                stdout=slave, stderr=subprocess.PIPE,
+                                                text=True, timeout=10, check=False)
+                    finally:
+                        os.close(slave)
+                        os.close(master)
+                    expected = path[:path.index(last) + 1]
+                    if scenario not in ("open", "success", "release-media", "release-target"):
+                        expected.append("Bootweave installation or commissioning incomplete.")
+                    expected.extend(["release-media", "release-target"])
+                    self.assertEqual(result.stderr.splitlines(), expected)
+                    self.assertEqual(result.returncode, 0 if scenario == "success" else 78)
+
+    def exchange(self, phase, reply):
         function = ADDED[ADDED.index("bw_stage()"):ADDED.index("\n}") + 2]
         parent, child = socket.socketpair()
         with parent, child:
             parent.settimeout(5)
-            script = f"exec 7<&{child.fileno()}\n{function}\nbw_stage S"
-            with subprocess.Popen(["/bin/ksh", "-c", script], pass_fds=(child.fileno(),)) as proc:
+            script = f'exec 7<&{child.fileno()}\n{function}\nbw_stage "$1"'
+            args = ["/bin/ksh", "-c", script, "phase", phase]
+            with subprocess.Popen(args, pass_fds=(child.fileno(),)) as proc:
                 child.close()
                 try:
-                    self.assertEqual(parent.recv(1), b"S")
+                    self.assertEqual(parent.recv(1), phase.encode("ascii"))
                     parent.sendall(reply)
                     parent.shutdown(socket.SHUT_WR)
                     return proc.wait(timeout=5)
@@ -78,8 +112,13 @@ class RamdiskPhaseTests(unittest.TestCase):
             subprocess.run(["./check"], cwd=work, check=True, timeout=10)
 
     def test_acknowledged_site_delivery(self):
-        self.assertEqual(self.exchange(b"S\n"), 0)
+        for phase in "MBS":
+            with self.subTest(phase=phase):
+                self.assertEqual(self.exchange(phase, phase.encode("ascii") + b"\n"), 0)
 
     def test_failed_or_wrong_phase_stops_stock(self):
-        for reply in (b"", b"B\n"):
-            self.assertEqual(self.exchange(reply), 78)
+        for phase in "MBS":
+            other = [p.encode("ascii") + b"\n" for p in "MBS" if p != phase]
+            for reply in (b"", phase.encode("ascii"), *other):
+                with self.subTest(phase=phase, reply=reply):
+                    self.assertEqual(self.exchange(phase, reply), 78)

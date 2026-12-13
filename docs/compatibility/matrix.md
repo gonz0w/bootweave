@@ -9,6 +9,7 @@ their own evidence.
 
 | Check | Observation |
 | --- | --- |
+| [Developer preview](https://github.com/gonz0w/bootweave/issues/127#issuecomment-7678571625) | At `784283a`, [33 stock tests](https://github.com/gonz0w/bootweave/issues/127#issuecomment-7677748570) passed. Installation, commissioning, media-free cold boot and restart passed on the recorded VM. The decision covers source only. |
 | [Native stock gate](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264534783) | 27 focused checks passed at `04911ce`. |
 | [Reference install](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264603727) | The install from `cc41b7e` completed stock installation, signed package installation and commissioning. |
 | [Cold boot and restart](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7265133204) | The installed compiler returned the expected reply on both boots. Configuration persisted. Both kernel relinks and checksum checks passed after the [earlier interrupted relinks](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264789989). |
