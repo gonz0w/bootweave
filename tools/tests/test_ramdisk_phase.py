@@ -3,11 +3,15 @@
 import io
 import os
 from pathlib import Path
+import select
+import signal
 import socket
 import subprocess
+import sys
 import tarfile
 import tempfile
 import termios
+import time
 import unittest
 
 
@@ -16,13 +20,17 @@ DELTA = (ROOT / "installer/ramdisk80.patch").read_text().splitlines()
 ADDED = "\n".join(line[1:] for line in DELTA if line.startswith("+") and not line.startswith("+++"))
 
 
+def build_confirmation(binary):
+    subprocess.run(["/usr/bin/cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                    ROOT / "src/stock_supervisor.c", ROOT / "tests/stock_confirmation.c",
+                    "-o", binary], check=True, timeout=90)
+
+
 class RamdiskPhaseTests(unittest.TestCase):
     def test_confirmation_before_target_open(self):
         with tempfile.TemporaryDirectory() as work:
             binary = Path(work) / "confirm"
-            subprocess.run(["/usr/bin/cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                            ROOT / "src/stock_supervisor.c", ROOT / "tests/stock_confirmation.c",
-                            "-o", binary], check=True, timeout=90)
+            build_confirmation(binary)
             for line, stdin_tty, stdout_tty, expected in (
                 (b"install wd0\n", True, True, 79),
                 (b"install wd1\n", True, True, 78),
@@ -46,6 +54,110 @@ class RamdiskPhaseTests(unittest.TestCase):
                     finally:
                         os.close(slave)
                         os.close(master)
+
+    def test_stock_console_prompt(self):
+        # Run serially and stop at the first failure. The original preloaded
+        # input cases above remain independent of these prompt-first cases.
+        self.assertNotIn(0, (os.getuid(), os.geteuid()))
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "confirm"
+            build_confirmation(binary)
+            for rows, cols in ((24, 80), (12, 40)):
+                for term in ("vt100", None, "bw-unsupported"):
+                    for name, data, expected in (
+                        ("confirm", b"install wd0\n", 79),
+                        ("blank", b"\n", 78),
+                        ("eof", b"", 78),
+                        ("wrong", b"install wd1\n", 78),
+                        ("extra", b"install wd0 extra\n", 78),
+                        ("incomplete", b"install wd0", 78),
+                        ("interrupt", b"install wd", -signal.SIGTERM),
+                        ("escape", b"install \x1b[0mwd0\n", 78),
+                        ("nul", b"install wd0\x00\n", 78),
+                    ):
+                        self.check_console(binary, (rows, cols), term, name, data, expected)
+        self.assertFalse(os.path.lexists(work))
+
+    def check_console(self, binary, window, term, name, data, expected):
+        label = f"{window[1]}x{window[0]} term={term or 'absent'} case={name}"
+        env = {"LC_ALL": "C"}
+        if term is not None:
+            env["TERM"] = term
+        master, slave = os.openpty()
+        try:
+            os.set_blocking(master, False)
+            termios.tcsetwinsize(slave, window)
+            # Do not count driver echo as supervisor output. Keep canonical
+            # input so VEOF terminates a partial record without adding LF.
+            attrs = termios.tcgetattr(slave)
+            self.assertTrue(attrs[3] & termios.ICANON)
+            attrs[3] &= ~(termios.ECHO | termios.ECHONL)
+            termios.tcsetattr(slave, termios.TCSANOW, attrs)
+            termios.tcflush(slave, termios.TCIOFLUSH)
+            before = termios.tcgetattr(slave)
+            self.assertEqual(termios.tcgetwinsize(slave), window)
+            if name in ("eof", "incomplete"):
+                data += before[6][termios.VEOF] * (2 if data else 1)
+            self.assertLessEqual(len(data), 1024)
+            start = time.monotonic()
+            with subprocess.Popen([binary], cwd=binary.parent, env=env, stdin=slave,
+                                  stdout=slave, stderr=slave) as child:
+                try:
+                    prompt, usage = self.exchange_console(child, master, data, name,
+                                                          start + 5, label)
+                finally:
+                    if child.returncode is None:
+                        child.kill()
+            elapsed = time.monotonic() - start
+            self.assertEqual(termios.tcgetattr(slave), before, label)
+            self.assertEqual(termios.tcgetwinsize(slave), window, label)
+        finally:
+            os.close(slave)
+            os.close(master)
+
+        text = prompt.removesuffix(b"\n").removesuffix(b"\r")
+        self.assertTrue(text.isascii() and all(32 <= b <= 126 for b in text), label)
+        print(f"console {label} bytes={len(prompt)} width={len(text)} fits={len(text) <= window[1]} "
+              f"target={b'wd0' in text} phrase={b'install wd0' in text} "
+              f"overwrite={b'overwrite' in text.lower()} cancel={b'cancel' in text.lower()} "
+              f"exit={child.returncode} ms={elapsed * 1000:.1f} rss_kib={usage.ru_maxrss}",
+              file=sys.stderr, flush=True)
+        self.assertLessEqual(elapsed, 5, label)
+        self.assertGreater(usage.ru_maxrss, 0, label)
+        self.assertLessEqual(usage.ru_maxrss, 32 * 1024, label)
+        self.assertEqual(child.returncode, expected, label)
+
+    def exchange_console(self, child, master, data, name, deadline, label):
+        # The parent holds the slave for the settings check, so use wait4
+        # for termination and per-child RSS instead of waiting for PTY EOF.
+        line = b"Type install wd0 to confirm the only writable installer disk."
+        output = bytearray()
+        sent = False
+        while (remaining := deadline - time.monotonic()) > 0:
+            ready = select.select([master], [], [], min(0.01, remaining))[0]
+            pid, status, usage = os.wait4(child.pid, os.WNOHANG)
+            if pid:
+                child.returncode = os.waitstatus_to_exitcode(status)
+                self.assertTrue(sent, f"{label} exited before input")
+                self.assertFalse(select.select([master], [], [], 0)[0],
+                                 f"{label} trailing output")
+                return bytes(output), usage
+            if not ready:
+                continue
+            self.assertFalse(sent, f"{label} unexpected output after input")
+            self.assertLess(len(output), 65536, f"{label} output overflow")
+            chunk = os.read(master, min(4096, 65536 - len(output)))
+            self.assertTrue(chunk, label)
+            output.extend(chunk)
+            if b"\n" in output:
+                self.assertTrue(output in (line + b"\n", line + b"\r\n"),
+                                f"{label} unexpected prompt")
+                self.assertLess(time.monotonic(), deadline, label)
+                self.assertEqual(os.write(master, data), len(data), label)
+                if name == "interrupt":
+                    os.kill(child.pid, signal.SIGTERM)
+                sent = True
+        self.fail(f"{label} exceeded the console deadline")
 
     def test_supervisor_phase_order_and_completion(self):
         # Each failure must stop at the expected operation. In particular,
