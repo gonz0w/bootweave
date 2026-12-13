@@ -86,7 +86,7 @@ test-payload:
 secrets:
 	$(DEV_TOOL) gitleaks dir --redact --no-banner --config .gitleaks.toml .
 
-verify: native-tools check lint test test-ui test-storage test-handoff test-payload test-plan secrets
+verify: native-tools check lint stock-supervisor test test-ui test-storage test-handoff test-payload test-plan secrets
 
 verify-stock: native-tools check lint stock-supervisor test-stock secrets
 

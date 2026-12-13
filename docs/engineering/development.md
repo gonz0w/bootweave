@@ -52,8 +52,14 @@ publisher verification, disk confirmation, install, setup, cold boot, smoke
 check, restart and partial-failure evidence under the
 [first-delivery policy](../policy/verification.md#first-stock-installer-delivery).
 
-`make verify` runs the full aggregate with the native adapter and genuine
-authentication inputs. For the deferred nine-suite campaign in #123, use
+`make verify` builds the same static stock supervisor and runs the full
+aggregate with the native adapter and genuine authentication inputs. Both
+stock and aggregate tests exercise the supervisor's phase order, completion
+acknowledgement, child exits and cleanup with unprivileged stand-ins. These
+tests use local sockets and a scratch directory. Real disk identity, descriptor
+transfer and package commissioning require separate installation evidence.
+
+For the deferred nine-suite campaign in #123, use
 `make test-sanitizer-ubsan` on OpenBSD and `make test-sanitizer-asan` on
 the admitted Darwin guest. Record compiler, tree, results and teardown for each.
 
