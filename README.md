@@ -1,60 +1,47 @@
 # Bootweave
 
-A configurable, text-based OpenBSD installer framework for independent projects.
-BSD-3-Clause licensed; community contributions welcome. This project is independent
-of the OpenBSD project and does not imply upstream endorsement.
+Bootweave helps independent projects install OpenBSD and authenticated local
+packages from offline media. The stock installer handles the operating system.
+A small bootstrap invokes the project's reviewed setup from the installed system.
+Bootweave is an independent BSD-3-Clause project with no OpenBSD endorsement.
 
-**The first stock installer is in qualification on OpenBSD 8.0 amd64 BIOS.**
-It installs local packages and invokes the consumer's reviewed setup from the
-target filesystem. End-to-end acceptance is tracked in
-[#96](https://github.com/gonz0w/bootweave/issues/96). The earlier read-only
-planner was separately qualified on OpenBSD 7.9 amd64 BIOS/TCG.
-Project: [gonz0w/bootweave](https://github.com/gonz0w/bootweave).
-The maintainer approved the name and public repository on 2026-10-11.
-
-The intended result is installer-only boot media: boot directly into a guided text
-installer, review choices, install OpenBSD and a project's verified payload, and
-report whether the installed system is ready. A general live appliance environment
-is outside the initial scope. ANSI menus, shadow boxes and original BBS-inspired
-artwork are intended alongside keyboard, serial and plain-text operation.
-
-Project configuration should control branding, bounded flow choices, payloads,
-service selection and product bootstrap without forking the common installer.
-DNS, firewalls and unrelated OpenBSD applications must be expressible through the
-same reviewed extension contract. Product policy and runtime state stay with each
-product. A small metadata definition is adopted for the read-only planner. Installer flow
-and extension interfaces remain separate designs.
-
-The selected production direction is stock OpenBSD 8.0 installer/packages with a
-small generic bootstrap. See [#5](https://github.com/gonz0w/bootweave/issues/5) and
-[#96](https://github.com/gonz0w/bootweave/issues/96) for accepted scope and live work.
-That direction does not turn the historical research below into production
-acceptance. Consumer configuration and runtime remain in each consumer's repo.
+**Tested on one OpenBSD 8.0 amd64 BIOS VM.** The [reference installation](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264603727)
+completed package setup. The installed compiler produced the expected result
+after a cold boot without media and again after restart. Configuration persisted
+and [kernel relinking passed on both boots](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7265133204).
+There is no published release or supported installer image yet.
 
 ## Start here
 
-- [Build, install and recover on the stock VM profile](docs/configuration/stock-install.md)
-- [Stock installer and package bootstrap design](docs/design/stock-installer-source.md)
+- **Package authors** — [Prepare your project](docs/configuration/author-guide.md) and review the [package and setup contract](docs/design/stock-installer-source.md). Your project owns its services, configuration, private inputs and functional checks.
+- **Operators** — [Build the media, confirm the target and recover from a partial install](docs/configuration/stock-install.md). The tested path uses one blank 16 GiB disk. Installation overwrites it.
+- **Contributors** — Check [compatibility and evidence](docs/compatibility/matrix.md), the [release milestones](https://github.com/gonz0w/bootweave/milestones) and [development prerequisites](docs/engineering/development.md).
+
+## Project references
+
 - [Engineering policy and setup decisions](PROJECT.md), [Agent Temper method](.agent-temper/METHOD.md) and [source revision](.agent-temper/SOURCE.md)
 - [Work selection](docs/engineering/backlog.md) and [documentation guide](docs/process/document-lifecycle.md)
 - [Accepted scope](docs/adr/0001-generic-public-foundation.md)
 - [Product requirements](docs/product/PRD.md) and [architecture](docs/architecture/baseline.md)
-- [Approved fresh-appliance direction, typed operation boundary and complete source fit](docs/design/production-appliance.md), with [prospective8.0 metadata](docs/design/openbsd80-baseline.md). Installer source-budget adoption and native authority remain separate gates.
-- [Consumer-owned appliance configuration](docs/configuration/appliance-product-requirements.md): reusable package/setup interface, with profiles and commissioning kept in each independent consumer repository.
-- [Installer author guide](docs/configuration/author-guide.md)
-- [First read-only project planner](docs/design/project-plan.md)
-- [Next trust-contract adoption](docs/design/project-trust/ADOPTION.md) (review proposal)
+- [Consumer-owned configuration](docs/configuration/appliance-product-requirements.md)
+- [Security boundaries](docs/security/threat-model.md), [debugging](docs/debugging.md) and [security reporting](SECURITY.md)
+- [Native acceptance gate](docs/testing/native-gate.md) and [contribution and local review](CONTRIBUTING.md)
+
+<details>
+<summary>Earlier designs and internal research</summary>
+
+- [Appliance design](docs/design/production-appliance.md) and [8.0 metadata](docs/design/openbsd80-baseline.md)
+- [Read-only project planner](docs/design/project-plan.md) and [staged trust adoption](docs/design/project-trust/ADOPTION.md)
 - [Internal fixed signature stage](docs/design/signature-verifier.md) and [portable evidence](docs/testing/signature-verifier-host.md) (no CLI or native qualification)
 - [Internal compiled-policy/digest binding](docs/design/policy-binding.md) and [portable evidence](docs/testing/policy-binding-host.md) (no signature verdict or CLI authority)
 - [Internal content-review model and plain-text renderer](docs/design/content-review.md) and [portable evidence](docs/testing/content-review-host.md) (signature authentication unestablished; no CLI or operation authority)
 - [Internal fused authenticated-review contract](docs/design/authenticated-composition.md) and [portable evidence](docs/testing/authenticated-composition-host.md) (real internal pipeline with inert verifier double; no CLI, native qualification or operation authority)
 - [Trusted entry/output design and internal process guard](docs/design/trusted-entry-output.md), [guard evidence](docs/testing/trusted-start-host.md) and [closed fixed-output evidence](docs/testing/authenticated-output-host.md); [reservation-bound capture](docs/testing/reserved-capture-host.md) and [closed startup lifetime](docs/testing/start-lifetime-host.md) preserve one pre-timer origin, permanent cancellation flag and failure uncertainty. [Closed entry ownership](docs/testing/entry-ownership-host.md) composes sole input/material/final-boundary responsibility (unlinked; the normal entry boundary refuses, and CLI/confinement/native qualification remain gated).
 - [Source-only native boundary and review dispatcher](docs/design/native-entry-source.md) and [portable evidence](docs/testing/native-entry-host.md); production retains its legacy planner and unconditional entry refusal. Locked native handoff and CLI activation remain qualification gates.
-- [Security boundaries](docs/security/threat-model.md) and [debugging](docs/debugging.md)
 - [Research and decisions](docs/research/openbsd-installers.md)
-- [First native profile design](docs/design/native-profile/PRD.md) (proposed)
-- [Native acceptance gate](docs/testing/native-gate.md)
-- [Contribution and local review](CONTRIBUTING.md)
+- [First native profile proposal](docs/design/native-profile/PRD.md)
+
+</details>
 
 ## Develop locally
 
@@ -171,8 +158,6 @@ prior approval rejections remain recorded. The [native run plan](docs/testing/pr
 implementation, corrections and final evidence remain together in PR #75. This
 bounded planner result does not qualify a production installer or broader profile.
 
-The approved production-installer source continuation now has a separate strict
-[profile/effect-plan and coordinator](docs/design/installer-source.md). Its256KiB
-whole/24KiB entry source envelope changes no runtime limit. Native admission and
-all production writes remain unavailable; consumer requirement data is not an
-executable installer or authority token.
+The earlier [profile and effect-plan coordinator](docs/design/installer-source.md)
+remains separate from the stock installer. Its refusal of production writes
+still applies to that research path.

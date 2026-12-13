@@ -1,11 +1,12 @@
 # Build and try the stock installer
 
-This is the qualification procedure for Bootweave's first installer. It uses an
-offline OpenBSD 8.0 amd64 BIOS VM, one blank 16 GiB IDE disk (`wd0`), and
-read-only optical media. Use the stock keyboard console or a serial terminal.
-The consumer supplies the signed packages, reviewed setup executable, private
-installation inputs and a local smoke check. Release acceptance is tracked in
-[#96](https://github.com/gonz0w/bootweave/issues/96).
+The [reference installation](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264603727)
+used an offline OpenBSD 8.0 amd64 BIOS VM, one blank 16 GiB IDE disk (`wd0`)
+and read-only optical media. Use the stock keyboard console or a serial terminal.
+The consumer supplies signed packages, a reviewed setup executable, private
+installation inputs and a local smoke check. Review the
+[results and limits](../compatibility/matrix.md#stock-installer) before starting.
+Installation overwrites the confirmed disk. Use a disposable target.
 
 ## Build the two installation inputs
 
@@ -114,7 +115,7 @@ Record the last successful stage and the supervisor result. For example, an
 earlier reference install authenticated and added the consumer package, then
 setup refused because protected site inputs had the build user's UID and GID.
 The package and stock files were already present on the target. The required
-ownership for those inputs was root:wheel. [Observed failure](https://github.com/gonz0w/bootweave/issues/96)
+ownership for those inputs was root:wheel. [Observed failure](https://github.com/gonz0w/bootweave/issues/96#approved-reference-install-reached-setup-and-refused-archive-ownership)
 
 Sync and halt the guest when possible. Retain the stopped partial disk and the
 media identities. If shutdown or completion was uncertain, record that explicitly.

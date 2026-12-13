@@ -1,20 +1,33 @@
 # Installer author guide
 
-Status: Read-only metadata planner implemented; native qualification pending.
-The broader installation profile/extension format remains a separate design.
+## Package a project for the stock installer
+
+Start with the [OpenBSD 8.0 stock guide](stock-install.md). Your build supplies
+authenticated package bytes, independent digests, trust domains, a root package
+and the pinned public key for consumer packages. For supervised commissioning,
+include the reviewed setup entry from that package. See the
+[site assembly contract](../design/stock-installer-source.md) for the exact
+inputs to `tools.stock_site.site_set`.
+
+The [archive indexer example](../../examples/stock-site/archive-indexer.json)
+illustrates the setup fields. Its all-zero digest is a placeholder. Supply the
+digest of the reviewed executable and independently authenticate the package.
+Keep secrets out of setup arguments. Check the installed application's behavior
+and state after cold boot and restart.
 
 ## Read-only metadata quick start
 
-Build with `make build`. On OpenBSD, as a normal unprivileged user, run:
+The earlier planner accepts OpenBSD 7.9 metadata. Its output cannot drive
+the 8.0 installation. See the [native results and limits](../testing/project-plan-native-progress.md)
+for the tested amd64 BIOS profile.
+
+From the repository root in an [authorized OpenBSD environment](../engineering/development.md),
+build with `make build`. Save the example below as `project.json`, then run as
+an unprivileged user.
 
 ```sh
 bin/bootweave plan < project.json
 ```
-
-Native support has not yet been qualified. The normal macOS/Linux build supports
-`--help` and `--version`, but refuses `plan` with exit 77. `make test-plan` uses a
-separate private portable harness; it does not enable production planning on hosts.
-No package or runtime interpreter is needed by the C executable.
 
 An example `project.json` definition is:
 
@@ -94,6 +107,7 @@ The intended future quick start must include a fully working generic profile,
 reference documentation, migration rules and troubleshooting after its design is
 accepted. Do not copy speculative configuration snippets into production tooling.
 
-See the proposed [project trust design](../design/project-trust/PRD.md) for broader
-requirements, privilege boundaries and Test Design. Only the read-only planner's
-metadata syntax is adopted; installation profile syntax is still undecided.
+The [project trust design](../design/project-trust/PRD.md) describes broader
+requirements and privilege boundaries. The planner's JSON syntax and the
+stock build API serve different purposes. Neither defines a general-purpose
+installation profile language.
