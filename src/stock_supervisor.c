@@ -104,13 +104,18 @@ main(int argc, char **argv)
 {
     struct bw_stock_target target = BW_STOCK_TARGET_INIT;
     int pair[2], status, media_result, completed = 0;
+    static const char prompt[] =
+        "Installing will overwrite disk wd0.\n"
+        "Press Enter on a blank line to cancel.\n"
+        "To continue, type install wd0\n";
     char confirmation[32];
     (void)argv;
 
     if (argc != 1 || !isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) ||
         setvbuf(stdin, NULL, _IONBF, 0))
         return 78;
-    puts("Type install wd0 to confirm the only writable installer disk.");
+    if (write(STDOUT_FILENO, prompt, sizeof(prompt) - 1) != (ssize_t)(sizeof(prompt) - 1))
+        return 78;
     if (!fgets(confirmation, sizeof(confirmation), stdin) ||
         strcmp(confirmation, "install wd0\n"))
         return 78;

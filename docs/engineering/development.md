@@ -67,10 +67,13 @@ reaches an inert target stub. Exit 78 refuses input. The interrupt case ends
 by signal. The test stops on a changed prompt, unexpected outcome, changed
 terminal settings or exceeded limit. Keep the first failure for review.
 
-A passing test describes the current prompt. Read the cue flags separately.
-A false value means the instruction is missing or the line exceeds the
-configured width. A pseudo-terminal cannot establish actual screen wrapping,
-keyboard behavior or serial readability.
+The test waits for all three lines before sending a reply. It requires the
+overwrite warning, the cancellation instruction and the exact confirmation
+phrase at both 40 and 80 columns. The width field reports the longest line,
+which must fit within 40 columns. Two protocol cases simulate a failed write
+and a short write. Both must return 78 without reading input or opening the
+target. A pseudo-terminal cannot establish physical keyboard behavior or
+serial readability.
 
 For the deferred nine-suite campaign in #123, use
 `make test-sanitizer-ubsan` on OpenBSD and `make test-sanitizer-asan` on
