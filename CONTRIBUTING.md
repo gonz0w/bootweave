@@ -66,3 +66,32 @@ selection in [PROJECT](PROJECT.md) also permits bounded implementation within
 accepted scope and explicit file ownership. Execution and merge gates remain
 separate; this role selection grants no native or operational authority. Respect the
 [code of conduct](CODE_OF_CONDUCT.md) and [security reporting policy](SECURITY.md).
+
+## Verification efficiency
+
+Apply the [Suite verification profile](https://github.com/gonz0w/suite-standards/blob/90660522fc0bb07fb9ede04d999cae2527830541/docs/verification-efficiency.md)
+to development here. Agent Temper owns workflow and evidence retention.
+Time one already permitted `make check` from the root when investigating cost.
+Record revision, host, elapsed time, cache state and outcome in the PR.
+
+Keep offline payloads separate from host development tools. For stock OpenBSD
+media, compare verification cost only with signature checks intact and prove
+a substituted payload is rejected. Keep boot and installation acceptance
+native and appliance setup in the consuming project.
+
+Review `tools/pins.json` for checker archives and `tools/requirements-ci.txt` for
+the development Python dependencies. This profile enables no new cross-checkout reuse.
+Archive pins alone lack independent proof of the installed files. Reject
+a changed executable or supporting file even with an unchanged marker.
+Before reuse require a protected, independently verified tree or rebuild
+privately from verified inputs. Keep writable state private. Defer shared
+storage until ownership, byte limits, expiry and cleanup are defined.
+The stock installer needs no Go advisory adapter.
+
+Use `make check lint secrets` for portable source feedback. Preserve native
+`make verify-stock` and `make verify` where required.
+Adopt no additional selector. Unknown scope, policy or dependency changes
+require the full applicable gates. A hold leaves the gate outstanding.
+Check available host capacity before heavy work and wait if uncertain.
+Keep the current implementation unless a like-for-like comparison shows
+a useful gain with unchanged behavior and a tested fallback.
