@@ -203,6 +203,7 @@ class RamdiskPhaseTests(unittest.TestCase):
             cases = {"success": good, "uppercase": good.upper(), "short": good[2:],
                      "long": b"ab" + good, "syntax": b"g" + good[1:], "lost": good,
                      "rights": good, "extra": good, "drift": good, "stall": b"",
+                     "two-lines": good + b"extra\n",
                      "timeout": b"", "queued": good, "early": good, "wrong": good}
             for name, response in cases.items():
                 with self.subTest(name=name):
