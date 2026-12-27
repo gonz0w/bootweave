@@ -15,6 +15,12 @@ stock-supervisor: openbsd
 	mkdir -p bin
 	$(CC) $(CFLAGS) -static -s src/stock_supervisor.c src/stock_target.c src/stock_media.c -o bin/stock-supervisor
 
+.PHONY: stock-relay
+stock-relay: openbsd
+	$(DEV_TOOL) python tools/storage-preflight.py
+	mkdir -p bin
+	$(CC) $(CFLAGS) -DBW_LAUNCH_RELAY -static -s src/stock_supervisor.c src/stock_target.c src/stock_media.c -o bin/stock-relay
+
 openbsd:
 	$(DEV_TOOL) openbsd
 
@@ -86,9 +92,9 @@ test-payload:
 secrets:
 	$(DEV_TOOL) gitleaks dir --redact --no-banner --config .gitleaks.toml .
 
-verify: native-tools check lint stock-supervisor test test-ui test-storage test-handoff test-payload test-plan secrets
+verify: native-tools check lint stock-supervisor stock-relay test test-ui test-storage test-handoff test-payload test-plan secrets
 
-verify-stock: native-tools check lint stock-supervisor test-stock secrets
+verify-stock: native-tools check lint stock-supervisor stock-relay test-stock secrets
 
 .PHONY: storage-preflight
 storage-preflight:
