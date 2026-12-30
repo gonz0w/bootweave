@@ -42,6 +42,10 @@ wait_install(pid_t child, int *status, int flags)
     return result == child ? 1 : result == 0 ? 0 : -1;
 }
 
+#ifdef BW_LAUNCH_RELAY
+#include "stock_relay.h"
+#endif
+
 /* Stock stays blocked on S until the supervised setup has finished. */
 static int
 request(int fd, pid_t stock, pid_t setup, char expected)
@@ -83,17 +87,32 @@ commission(struct bw_stock_target *target, pid_t stock)
     if (bw_stock_target_current(target) ||
         socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair))
         return -1;
+#ifdef BW_LAUNCH_RELAY
+    if (commit_tag(pair[0], target->root_fd)) {
+        (void)close(pair[0]);
+        (void)close(pair[1]);
+        return -1;
+    }
+#endif
     pid_t setup = fork();
     if (!setup)
         setup_child(target->root_fd, pair[1]);
     (void)close(pair[1]);
-    int ok = setup > 0 && !request(pair[0], stock, setup, 'G') &&
+    int ok = setup > 0 &&
+#ifdef BW_LAUNCH_RELAY
+        !relay(pair[0], target, stock, setup) &&
+#endif
+        !request(pair[0], stock, setup, 'G') &&
         wait_install(stock, &status, WNOHANG) == 0 &&
         !bw_stock_target_grant(target, pair[0]) &&
         !request(pair[0], stock, setup, 'C') && !bw_stock_target_current(target) &&
         wait_install(stock, &status, WNOHANG) == 0 &&
         send(pair[0], "C", 1, MSG_DONTWAIT | MSG_NOSIGNAL) == 1;
     int closed = !close(pair[0]);
+#ifdef BW_LAUNCH_RELAY
+    if (!ok && setup > 0 && !wait_install(setup, &status, WNOHANG))
+        (void)kill(setup, SIGKILL);
+#endif
     if (setup <= 0 || wait_install(setup, &status, 0) != 1)
         return -1;
     return ok && closed && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : -1;

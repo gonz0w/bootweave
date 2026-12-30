@@ -229,3 +229,38 @@ assembler places the pinned public file under `/etc/signify` for normal
 native package verification and records its digest in the closure. The
 consumer name cannot replace an OpenBSD key. Keep installation-specific
 secrets outside the generic site and package archives.
+
+## Opt-in launch relay experiment
+
+Issue #145 authorizes a bounded research build. The normal supervisor still
+expects G first. Only an explicitly built, independently measured and signed
+relay supervisor may use the following preamble. A failed exchange cannot
+select the normal path. No setup schema, environment or argument selects it.
+
+On the original setup socket pair, before forking the hook, commit the SHA256
+of a fresh 32-byte random tag on the exclusive installer terminal. Announce
+the held target's device and inode on the same line. Send the raw tag on
+the socket. The measured setup sends one 32-byte challenge before G.
+Relay its lowercase hexadecimal encoding to the controller. Accept exactly
+one 192-character lowercase hexadecimal line and LF on a canonical private
+terminal. Decode the opaque 96 bytes and return them once on that socket.
+No secret material belongs in these records. The controller and consumer
+own proof issuance and verification. Neither console access nor a successful
+relay proves authorization. Require an independently pinned consumer and
+controller, original authenticated media and exclusive target ownership.
+
+Keep stock blocked on S. Refuse unexpected rights, extra queued input,
+lost children, target drift, short or invalid records and expired waits.
+Use bounded relay waits inside the external VM deadline. Do not grant until
+the consumer requests G. Existing grant, completion, hook identity, wait
+and target release checks remain mandatory. Leave partial installations
+out of service. The default driver retains its 24 KiB source limit. The
+owner approved 28 KiB for the combined experimental driver, including
+shared code, hook and delta. The whole-source limit remains 256 KiB.
+
+Native tests use unrelated inert roles and a pseudo-terminal. Check the
+commitment against the tag, challenge and response bytes, grant ordering
+and successful exit. Exercise malformed console replies, child loss,
+unexpected ancillary data, early grant requests, target drift and timeout.
+Retain the existing default phase and failure matrix. No real installation
+or consumer acceptance follows from these protocol tests.

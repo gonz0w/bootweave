@@ -207,6 +207,58 @@ class RamdiskPhaseTests(unittest.TestCase):
                     self.assertEqual(result.stderr.splitlines(), expected)
                     self.assertEqual(result.returncode, 0 if scenario == "success" else 78)
 
+    def test_opt_in_relay(self):
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "relay"
+            subprocess.run(["/usr/bin/cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                            "-DBW_LAUNCH_RELAY", "-DBW_RELAY_SECONDS=2",
+                            ROOT / "tests/stock_protocol.c", "-o", binary],
+                           cwd=work, check=True, timeout=90)
+            good = b"ab" * 96 + b"\n"
+            cases = {"success": good, "uppercase": good.upper(), "short": good[2:],
+                     "long": b"ab" + good, "syntax": b"g" + good[1:], "lost": good,
+                     "rights": good, "extra": good, "drift": good, "stall": b"",
+                     "two-lines": good + b"extra\n",
+                     "timeout": b"", "queued": good, "early": good, "wrong": good}
+            for name, response in cases.items():
+                with self.subTest(name=name):
+                    master, slave = os.openpty()
+                    try:
+                        with subprocess.Popen([binary, name], cwd=work, stdin=slave,
+                                              stdout=slave, stderr=subprocess.PIPE) as result:
+                            try:
+                                os.write(master, b"install wd0\n" + (good if name == "queued" else b""))
+                                terminal = bytearray()
+                                end = time.monotonic() + 8
+                                sent = False
+                                while result.poll() is None and time.monotonic() < end:
+                                    if not select.select([master], [], [], 0.02)[0]:
+                                        continue
+                                    terminal.extend(os.read(master, 4096))
+                                    self.assertLess(len(terminal), 8192)
+                                    if b"BW_LAUNCH_CHALLENGE " in terminal and not sent:
+                                        os.write(master, response)
+                                        sent = True
+                                errors = result.communicate(timeout=1)[1]
+                            finally:
+                                if result.poll() is None:
+                                    result.kill()
+                                result.wait(timeout=2)
+                        terminal = terminal.replace(b"\r", b"")
+                    finally:
+                        os.close(slave)
+                        os.close(master)
+                    lines = errors.splitlines()
+                    self.assertEqual(result.returncode, 0 if name == "success" else 78)
+                    self.assertEqual(lines[-2:], [b"release-media", b"release-target"])
+                    self.assertEqual(b"grant" in lines, name in ("success", "wrong"))
+                    self.assertEqual(b"installed" in lines, name == "success")
+                    if name == "success":
+                        tag, = [v[4:] for v in lines if v.startswith(b"tag ")]
+                        self.assertIn(b"BW_LAUNCH_ENDPOINT " + tag + b" ", terminal)
+                        self.assertIn(b"BW_LAUNCH_CHALLENGE 01" + b"00" * 31 + b"\n", terminal)
+                        self.assertLess(lines.index(b"relayed"), lines.index(b"grant"))
+
     def exchange(self, phase, reply):
         function = ADDED[ADDED.index("bw_stage()"):ADDED.index("\n}") + 2]
         parent, child = socket.socketpair()

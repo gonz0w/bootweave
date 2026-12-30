@@ -49,6 +49,10 @@ fixture_write(int fd, const void *buf, size_t count)
     return write(fd, buf, count);
 }
 
+#ifdef BW_LAUNCH_RELAY
+#include "stock_relay.c"
+#endif
+
 /* Both ramdisk programs expect the private channel on descriptor 7. */
 static void
 exchange(char request_byte, const char *reply)
@@ -76,6 +80,9 @@ fixture_exec(const char *path, char *const args[], char *const env[])
     }
     if (strcmp(path, "/install.site") || fcntl(3, F_GETFD) != 0)
         _exit(81);
+#ifdef BW_LAUNCH_RELAY
+    relay_client();
+#endif
     exchange(fault("early") ? 'C' : 'G', "T");
     if (observe("granted"))
         _exit(0); /* A clean child exit cannot replace completion. */
@@ -106,6 +113,10 @@ bw_stock_site(struct bw_stock_target *t)
 int
 bw_stock_target_current(const struct bw_stock_target *t)
 {
+#ifdef BW_LAUNCH_RELAY
+    if (fault("drift") && checks)
+        return -1;
+#endif
     return t->owner != getpid() || observe(++checks == 1 ? "before" : "after");
 }
 

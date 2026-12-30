@@ -269,6 +269,8 @@ bw_setup
         self.assertLessEqual(c + shell, 256*1024)
         driver = ["stock_supervisor.c", "stock_target.c", "stock_target.h", "stock_media.c", "stock_media.h"]
         self.assertLessEqual(sum((ROOT/"src"/n).stat().st_size for n in driver) + shell, 24*1024)
+        relay = driver + ["stock_relay.h"]
+        self.assertLessEqual(sum((ROOT/"src"/n).stat().st_size for n in relay) + shell, 28*1024)
         entry = ["trusted_start.c", "trusted_start.h", "entry_platform.c", "entry_native.c",
                  "entry_openbsd.c", "entry_cli.c", "private_entry.h", "private_cli.h",
                  "private_limits.h", "private_start_material.h", "main.c", "install_entry.c",
