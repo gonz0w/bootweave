@@ -78,7 +78,13 @@ and setup diagnostics, with no shared secrets or implicit issuer/default policy.
 ### Pre-write stock supervisor
 
 The scoped supervisor source targets BIOS OpenBSD 8.0 amd64 installer media
-with exactly one writable disk, `wd0`. After console confirmation and kernel inventory checks it runs stock MAKEDEV
+with exactly one writable disk, `wd0`. Before reading the reply, the supervisor
+writes the [three-line confirmation](../configuration/stock-install.md#install-and-check-the-result)
+to the terminal. Each line uses at most 40 printable ASCII columns. A failed
+or short write stops the attempt before input or target access. Only
+`install wd0` followed by a newline confirms. A blank line cancels.
+
+After console confirmation and kernel inventory checks it runs stock MAKEDEV
 in the ramdisk /dev for wd0 and cd1, then checks the inventory again. This
 restores nodes removed by the stock unattended-upgrade probe. It holds the raw target before starting
 the admitted ramdisk copy of the stock install script. The held raw node must match its name at

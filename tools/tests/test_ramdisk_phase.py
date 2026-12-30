@@ -115,11 +115,14 @@ class RamdiskPhaseTests(unittest.TestCase):
             os.close(slave)
             os.close(master)
 
-        text = prompt.removesuffix(b"\n").removesuffix(b"\r")
-        self.assertTrue(text.isascii() and all(32 <= b <= 126 for b in text), label)
-        print(f"console {label} bytes={len(prompt)} width={len(text)} fits={len(text) <= window[1]} "
-              f"target={b'wd0' in text} phrase={b'install wd0' in text} "
-              f"overwrite={b'overwrite' in text.lower()} cancel={b'cancel' in text.lower()} "
+        lines = prompt.splitlines()
+        width = max(map(len, lines))
+        self.assertEqual(len(lines), 3, label)
+        self.assertLessEqual(width, min(40, window[1]), label)
+        self.assertTrue(all(32 <= byte <= 126 for line in lines for byte in line), label)
+        print(f"console {label} bytes={len(prompt)} width={width} fits={width <= window[1]} "
+              f"target={b'wd0' in lines[0]} phrase={b'install wd0' in lines[2]} "
+              f"overwrite={b'overwrite' in lines[0]} cancel={b'cancel' in lines[1]} "
               f"exit={child.returncode} ms={elapsed * 1000:.1f} rss_kib={usage.ru_maxrss}",
               file=sys.stderr, flush=True)
         self.assertLessEqual(elapsed, 5, label)
@@ -130,7 +133,10 @@ class RamdiskPhaseTests(unittest.TestCase):
     def exchange_console(self, child, master, data, name, deadline, label):
         # The parent holds the slave for the settings check, so use wait4
         # for termination and per-child RSS instead of waiting for PTY EOF.
-        line = b"Type install wd0 to confirm the only writable installer disk."
+        prompt = (b"Installing will overwrite disk wd0.\n"
+                  b"Press Enter on a blank line to cancel.\n"
+                  b"To continue, type install wd0\n")
+        variants = (prompt, prompt.replace(b"\n", b"\r\n"))
         output = bytearray()
         sent = False
         while (remaining := deadline - time.monotonic()) > 0:
@@ -149,9 +155,11 @@ class RamdiskPhaseTests(unittest.TestCase):
             chunk = os.read(master, min(4096, 65536 - len(output)))
             self.assertTrue(chunk, label)
             output.extend(chunk)
-            if b"\n" in output:
-                self.assertTrue(output in (line + b"\n", line + b"\r\n"),
-                                f"{label} unexpected prompt")
+            # A PTY can split a line or CRLF across reads. Never reply to
+            # the warning alone, or to an incomplete confirmation phrase.
+            self.assertTrue(any(v.startswith(output) for v in variants),
+                            f"{label} unexpected prompt")
+            if output in variants:
                 self.assertLess(time.monotonic(), deadline, label)
                 self.assertEqual(os.write(master, data), len(data), label)
                 if name == "interrupt":
@@ -169,6 +177,7 @@ class RamdiskPhaseTests(unittest.TestCase):
         cases.update({"order": "open", "early": "before", "wrong": "granted",
                       "release-media": "installed", "release-target": "installed",
                       "success": "installed"})
+        cases.update({"prompt-error": None, "prompt-short": None})
         with tempfile.TemporaryDirectory() as work:
             binary = Path(work) / "protocol"
             subprocess.run(["/usr/bin/cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
@@ -178,13 +187,19 @@ class RamdiskPhaseTests(unittest.TestCase):
                 with self.subTest(scenario=scenario):
                     master, slave = os.openpty()
                     try:
-                        os.write(master, b"install wd0\n")
+                        # Output failures must refuse without waiting for input.
+                        if last is not None:
+                            os.write(master, b"install wd0\n")
                         result = subprocess.run([binary, scenario], cwd=work, stdin=slave,
                                                 stdout=slave, stderr=subprocess.PIPE,
                                                 text=True, timeout=10, check=False)
                     finally:
                         os.close(slave)
                         os.close(master)
+                    if last is None:
+                        self.assertEqual(result.stderr.splitlines(), [scenario])
+                        self.assertEqual(result.returncode, 78)
+                        continue
                     expected = path[:path.index(last) + 1]
                     if scenario not in ("open", "success", "release-media", "release-target"):
                         expected.append("Bootweave installation or commissioning incomplete.")

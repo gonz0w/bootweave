@@ -9,7 +9,7 @@ their own evidence.
 
 | Check | Observation |
 | --- | --- |
-| [Stock console prompt](../engineering/development.md#behavior-and-tooling-prerequisites) | The [source](../../src/stock_supervisor.c) has a 61-column prompt naming `wd0` and `install wd0`. It exceeds 40 columns. The [operator guide](../configuration/stock-install.md#install-and-check-the-result) explains overwrite and blank-line cancellation. Physical console rendering remains unqualified. |
+| [Stock console prompt](../engineering/development.md#behavior-and-tooling-prerequisites) | [Before the change](https://github.com/gonz0w/bootweave/pull/132#console-findings), all 54 PTY cases at `f101892` observed a 61-column prompt without overwrite or cancellation instructions. The [current prompt](../configuration/stock-install.md#install-and-check-the-result) uses three lines of 35, 38 and 29 columns in source. Physical console rendering remains unqualified. |
 | [Developer preview](https://github.com/gonz0w/bootweave/issues/127#issuecomment-7678571625) | At `784283a`, [33 stock tests](https://github.com/gonz0w/bootweave/issues/127#issuecomment-7677748570) passed. Installation, commissioning, media-free cold boot and restart passed on the recorded VM. The decision covers source only. |
 | [Native stock gate](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264534783) | 27 focused checks passed at `04911ce`. |
 | [Reference install](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264603727) | The install from `cc41b7e` completed stock installation, signed package installation and commissioning. |

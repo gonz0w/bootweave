@@ -4,6 +4,8 @@
 #include <unistd.h>
 
 static int fixture_exec(const char *, char *const [], char *const []);
+static ssize_t fixture_write(int, const void *, size_t);
+#define write fixture_write
 #define execve fixture_exec
 #define chroot(path) strcmp((path), ".")
 #define main supervisor_main
@@ -11,6 +13,7 @@ static int fixture_exec(const char *, char *const [], char *const []);
 #undef main
 #undef chroot
 #undef execve
+#undef write
 
 static const char *scenario;
 static int checks;
@@ -29,6 +32,21 @@ observe(const char *name)
     if (dprintf(STDERR_FILENO, "%s\n", name) < 0)
         _exit(81);
     return fault(name) ? -1 : 0;
+}
+
+/* Force the console error paths before any target operation is allowed. */
+static ssize_t
+fixture_write(int fd, const void *buf, size_t count)
+{
+    if (fd == STDOUT_FILENO && (fault("prompt-error") || fault("prompt-short"))) {
+        (void)observe(scenario);
+        if (fault("prompt-error")) {
+            errno = EIO;
+            return -1;
+        }
+        count /= 2;
+    }
+    return write(fd, buf, count);
 }
 
 /* Both ramdisk programs expect the private channel on descriptor 7. */

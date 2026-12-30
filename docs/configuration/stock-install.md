@@ -88,11 +88,20 @@ Installation overwrites the confirmed disk. Use a disposable target.
    attachments. Confirm this specific image may be partitioned, formatted and
    overwritten. Keep every other writable disk and the network detached.
 2. Boot the installer CD and choose the stock interactive install option.
-   At the Bootweave prompt type `install wd0` only after matching the host
-   image to the sole guest disk. An empty line cancels at this prompt. At the
-   stock disk prompts check the root disk and the approved partition layout
-   before accepting the write. A changed target or different media needs fresh
-   review and confirmation.
+   Bootweave displays this prompt before it opens the target.
+
+   ```text
+   Installing will overwrite disk wd0.
+   Press Enter on a blank line to cancel.
+   To continue, type install wd0
+   ```
+
+   Match the approved host image to the sole guest disk. If any line is missing
+   or the target is uncertain, do not confirm. Press Enter on an empty line
+   to cancel. To proceed, type `install wd0` exactly and press Enter.
+   At the stock disk prompts check the root disk and the approved partition
+   layout before accepting the write. A changed target or different media
+   needs fresh review and confirmation.
 3. Let the supervisor finish. Record stock set installation and kernel relinking,
    native package installation, and consumer setup completion separately. A
    supervisor exit of 78 reports an incomplete attempt. Follow the recovery
