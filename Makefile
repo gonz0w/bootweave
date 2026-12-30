@@ -30,15 +30,15 @@ bin/bootweave: $(PLAN_SOURCES) src/plan.h src/private_cli.h
 	$(CC) $(CFLAGS) -Isrc $(PLAN_SOURCES) -o $@
 
 test-plan:
-	$(DEV_TOOL) python -m unittest discover -s tests -v
+	$(DEV_TOOL) python tools/temper/run_retained.py test-plan -- $(DEV_TOOL) python -m unittest discover -s tests -v
 
 test-sanitizer-ubsan:
-	cd tests && /usr/local/bin/python3.14 -B -m unittest $(SANITIZER_TESTS) -v
+	cd tests && /usr/local/bin/python3.14 -B ../tools/temper/run_retained.py test-sanitizer-ubsan -- /usr/local/bin/python3.14 -B -m unittest $(SANITIZER_TESTS) -v
 
 test-sanitizer-asan:
 	@test "$$(/usr/bin/uname -s)" = Darwin || { echo 'Use the admitted Darwin ASan guest' >&2; exit 77; }
 	$(PORTABLE_PYTHON) -B tools/storage-preflight.py
-	cd tests && BOOTWEAVE_SANITIZER_LANE=asan python3.14 -B -m unittest $(SANITIZER_TESTS) -v
+	cd tests && BOOTWEAVE_SANITIZER_LANE=asan python3.14 -B ../tools/temper/run_retained.py test-sanitizer-asan -- python3.14 -B -m unittest $(SANITIZER_TESTS) -v
 
 tools:
 	$(DEV_TOOL) bootstrap
@@ -54,13 +54,13 @@ lint:
 	$(DEV_TOOL) shellcheck tools/check-repo.sh tools/run-development-tool.sh .githooks/pre-commit .githooks/commit-msg research/ui/native-smoke.sh research/ramdisk/build.sh research/ramdisk/profile research/ramdisk/smoke.sh research/storage/build.sh research/storage/profile research/handoff/build.sh research/handoff/profile research/payload/native_build.sh research/payload/native_run.sh research/payload/auth_native_build.sh research/payload/auth_native_run.sh research/payload/auth_native_cleanup.sh research/payload/placement_build.sh research/payload/placement_run.sh research/payload/review_build.sh research/payload/review_run.sh research/installed/build.sh tests/native_build.sh tests/native_run.sh tests/native_trace_build.sh
 
 test:
-	$(DEV_TOOL) python -m unittest discover -s tools/tests -v
+	$(DEV_TOOL) python tools/temper/run_retained.py test -- $(DEV_TOOL) python -m unittest discover -s tools/tests -v
 
 test-stock:
-	$(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site tools.tests.test_stock_example tools.tests.test_stock_media tools.tests.test_ramdisk_phase -v
+	$(DEV_TOOL) python tools/temper/run_retained.py test-stock -- $(DEV_TOOL) python -m unittest tools.tests.test_package_closure tools.tests.test_stock_site tools.tests.test_stock_example tools.tests.test_stock_media tools.tests.test_ramdisk_phase -v
 
 check-stock-metadata:
-	$(PORTABLE_PYTHON) -B -m unittest -v \
+	$(PORTABLE_PYTHON) -B tools/temper/run_retained.py check-stock-metadata -- $(PORTABLE_PYTHON) -B -m unittest -v \
 	    tools.tests.test_stock_example.ExampleMetadataTests \
 	    tools.tests.test_package_closure.PackageClosureTests \
 	    tools.tests.test_stock_site.StockSiteTests.test_separately_pinned_consumer_public_key \
@@ -72,16 +72,16 @@ check-stock-metadata:
 	    tools.tests.test_stock_site.StockSiteTests.test_runtime_source_still_fits_approved_review_envelope
 
 test-ui:
-	$(DEV_TOOL) python -m unittest discover -s research/ui -v
+	$(DEV_TOOL) python tools/temper/run_retained.py test-ui -- $(DEV_TOOL) python -m unittest discover -s research/ui -v
 
 test-storage:
-	$(DEV_TOOL) python -m unittest discover -s research/storage -v
+	$(DEV_TOOL) python tools/temper/run_retained.py test-storage -- $(DEV_TOOL) python -m unittest discover -s research/storage -v
 
 test-handoff:
-	$(DEV_TOOL) python -m unittest discover -s research/handoff -v
+	$(DEV_TOOL) python tools/temper/run_retained.py test-handoff -- $(DEV_TOOL) python -m unittest discover -s research/handoff -v
 
 test-payload:
-	$(DEV_TOOL) python -m unittest discover -s research/payload -v
+	$(DEV_TOOL) python tools/temper/run_retained.py test-payload -- $(DEV_TOOL) python -m unittest discover -s research/payload -v
 
 secrets:
 	$(DEV_TOOL) gitleaks dir --redact --no-banner --config .gitleaks.toml .
