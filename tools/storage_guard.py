@@ -26,10 +26,9 @@ def check_capacity(used, free, peak, budget, reserve):
     return problems
 
 
-def allocated_bytes(roots):
-    """Count allocated blocks once per inode. Do not follow symlinks or mount points."""
+def allocated_entries(roots):
+    """Yield each inode once without following symlinks or mount points."""
     seen = set()
-    total = 0
     for root in roots:
         root = Path(root)
         root_stat = root.lstat()
@@ -45,10 +44,13 @@ def allocated_bytes(roots):
             if info.st_dev != root_stat.st_dev:
                 raise ValueError(f'cross-device output needs its own budget: {path}')
             seen.add(identity)
-            total += info.st_blocks * 512
+            yield path, info
             if stat.S_ISDIR(info.st_mode):
                 pending.extend(path.iterdir())
-    return total
+
+
+def allocated_bytes(roots):
+    return sum(info.st_blocks * 512 for _, info in allocated_entries(roots))
 
 
 def blob_problem(name, size, maximum, allowed):
