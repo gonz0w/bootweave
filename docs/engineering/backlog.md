@@ -62,3 +62,12 @@ deployment, disposal, denied observer retry or consumed-trial reuse authority.
 Keep existing source budgets, signatures/DCO, protection/merge gates, exact squash
 preflight and canonical verification. Revert or update the method through a finite
 reviewed issue; retain earlier pins, decisions, worktrees and measured evidence.
+
+## Suite service reuse
+
+Prefer the shared installer extension before adding product-specific installation
+logic. Record unsupported requirements with the consumer. Keep each profile usable
+without the cloud.
+
+Consumer profiles in order of issue number are Aegvium, Nomvium, Arxwall and Vectivium ([97](https://github.com/gonz0w/bootweave/issues/97), [98](https://github.com/gonz0w/bootweave/issues/98), [99](https://github.com/gonz0w/bootweave/issues/99), [100](https://github.com/gonz0w/bootweave/issues/100)).
+Use the common installer and the standalone appliance package for this profile. The consumer owns payload configuration, useful service checks and recovery. Verify an independent cold boot and restart. Keep cloud image registration and scheduling with Aervium (gonz0w/aervium-core#124).
